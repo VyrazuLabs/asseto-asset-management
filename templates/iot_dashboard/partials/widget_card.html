@@ -1,0 +1,38 @@
+<div class="grid-stack-item"
+     data-widget-id="{{ widget.id }}"
+     data-type="{{ widget.widget_type }}"
+     data-color="{{ widget.config.color|default:'#6366f1' }}"
+     data-title="{{ widget.title }}"
+     data-sensor="{{ widget.sensor_id }}"
+     data-refresh="{{ widget.config.refresh_interval|default:'30' }}"
+     gs-x="{{ widget.grid_x }}"
+     gs-y="{{ widget.grid_y }}"
+     gs-w="{{ widget.grid_w }}"
+     gs-h="{{ widget.grid_h }}">
+    <div class="grid-stack-item-content widget-card"
+         style="border-top: 3px solid {{ widget.config.color|default:'#6366f1' }};">
+        <!-- Header -->
+        <div class="widget-card-header">
+            <span class="widget-drag-handle">⠿</span>
+            <span class="widget-title" title="{{ widget.title }}">{{ widget.title }}</span>
+            <div class="widget-header-actions">
+                <button class="widget-action-btn settings-btn"
+                        onclick="selectWidget(this.closest('.grid-stack-item'))"
+                        title="Settings">
+                    <i class="bi bi-gear"></i>
+                </button>
+                <button class="widget-action-btn delete-btn"
+                        onclick="deleteWidget('{{ widget.id }}')"
+                        title="Delete widget">
+                    <i class="bi bi-trash3"></i>
+                </button>
+            </div>
+        </div>
+        <!-- Body -->
+        <div class="widget-body">
+            <div class="widget-chart-container">
+                <canvas class="widget-canvas"></canvas>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,235 @@
+{% extends 'layouts/main-layout.html' %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">
+<style>
+    .iot-widget-metric {
+        background: var(--dash-card-bg);
+        border-radius: var(--dash-card-radius);
+        padding: 1.5rem;
+        box-shadow: var(--dash-card-shadow);
+        border: 1px solid rgba(0,0,0,0.02);
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        height: 100%;
+    }
+    .iot-widget-metric:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 32px rgba(0,0,0,0.06);
+    }
+    .iot-widget-top {
+        display: flex;
+        align-items: center;
+        margin-bottom: 0.75rem;
+    }
+    .iot-widget-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 1.25rem;
+        font-size: 1.75rem;
+        flex-shrink: 0;
+        line-height: 0;
+    }
+    .iot-widget-info {
+        flex-grow: 1;
+        min-width: 0;
+    }
+    .iot-widget-name {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.25rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .iot-widget-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--text-main);
+        line-height: 1;
+    }
+    .iot-widget-chart-area {
+        flex-grow: 1;
+        min-height: 0;
+        position: relative;
+    }
+    .iot-widget-chart-area canvas {
+        width: 100% !important;
+        height: 100% !important;
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+    .btn-edit-dashboard {
+        background: var(--metric-blue, #4F46E5);
+        color: #fff;
+        border: none;
+        padding: 0.5rem 1.25rem;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        transition: background 0.2s;
+    }
+    .btn-edit-dashboard:hover {
+        background: #4338CA;
+        color: #fff;
+    }
+    .empty-dashboard {
+        text-align: center;
+        padding: 4rem 2rem;
+        color: var(--text-muted);
+    }
+    .empty-dashboard i {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        display: block;
+        opacity: 0.5;
+    }
+    .empty-dashboard h5 {
+        color: var(--text-main);
+        margin-bottom: 0.5rem;
+    }
+    body.theme-dark .iot-widget-metric {
+        border: 1px solid #2D2D44;
+        box-shadow: none;
+    }
+</style>
+{% endblock css %}
+
+{% block content %}
+<div class="page-heading">
+    <div class="d-flex justify-content-between align-items-center">
+        <h3>{{ dashboard.name }}</h3>
+        <a href="{% url 'iot:dashboard_detail' dashboard.id %}" class="btn-edit-dashboard">
+            <i class="bi bi-pencil-square me-1"></i> Edit Layout
+        </a>
+    </div>
+</div>
+
+<div class="page-content">
+    {% if widgets %}
+    <div class="row dashboard-stats-row">
+        {% for widget in widgets %}
+        <div class="col-{{ widget.col_sm }} col-md-{{ widget.col_md }} mb-4">
+            <div class="iot-widget-metric" style="min-height: {{ widget.grid_h }}00px;">
+                <div class="iot-widget-top">
+                    <div class="iot-widget-icon" style="background: {{ widget.config.color|default:'#6366f1' }}15; color: {{ widget.config.color|default:'#6366f1' }};">
+                        {% if widget.widget_type == 'line_chart' %}
+                            <i class="bi bi-graph-up"></i>
+                        {% elif widget.widget_type == 'bar_chart' %}
+                            <i class="bi bi-bar-chart-fill"></i>
+                        {% elif widget.widget_type == 'gauge' %}
+                            <i class="bi bi-speedometer2"></i>
+                        {% elif widget.widget_type == 'kpi_card' %}
+                            <i class="bi bi-heart-pulse-fill"></i>
+                        {% elif widget.widget_type == 'table' %}
+                            <i class="bi bi-table"></i>
+                        {% elif widget.widget_type == 'alert_list' %}
+                            <i class="bi bi-bell-fill"></i>
+                        {% endif %}
+                    </div>
+                    <div class="iot-widget-info">
+                        <div class="iot-widget-name">{{ widget.title }}</div>
+                        {% if widget.widget_type == 'kpi_card' %}
+                            <div class="iot-widget-value">&#8212;</div>
+                        {% elif widget.widget_type == 'table' %}
+                            <div class="iot-widget-value small">Sensor Table</div>
+                        {% elif widget.widget_type == 'alert_list' %}
+                            <div class="iot-widget-value small">Alert List</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% if widget.widget_type == 'line_chart' or widget.widget_type == 'bar_chart' or widget.widget_type == 'gauge' %}
+                <div class="iot-widget-chart-area">
+                    <canvas class="iot-chart-canvas"
+                            data-type="{{ widget.widget_type }}"
+                            data-color="{{ widget.config.color|default:'#6366f1' }}"
+                            data-title="{{ widget.title }}"></canvas>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-dashboard">
+        <i class="bi bi-bar-chart-line"></i>
+        <h5>No widgets yet</h5>
+        <p>Click "Edit Layout" to add widgets to this dashboard.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock content %}
+
+{% block script %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.iot-chart-canvas').forEach(canvas => {
+        const type = canvas.dataset.type;
+        const color = canvas.dataset.color || '#6366f1';
+        const title = canvas.dataset.title || 'Sensor';
+
+        const isGauge = type === 'gauge';
+        const isLine = type === 'line_chart';
+        const chartType = isLine ? 'line' : (type === 'bar_chart' ? 'bar' : 'doughnut');
+
+        const sampleData = isGauge ? [65, 35] : [14, 28, 19, 37, 22, 45, 31];
+        const sampleLabels = isGauge ? ['Value', 'Remaining'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+        const cfg = {
+            type: chartType,
+            data: {
+                labels: sampleLabels,
+                datasets: [{
+                    label: title,
+                    data: sampleData,
+                    backgroundColor: isGauge
+                        ? [color, '#e2e8f0']
+                        : (chartType === 'bar' ? color + 'cc' : 'transparent'),
+                    borderColor: color,
+                    borderWidth: isGauge ? 0 : 2,
+                    fill: false,
+                    tension: 0.4,
+                    pointRadius: 0,
+                    pointBackgroundColor: color,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 400 },
+                plugins: { legend: { display: false } },
+                scales: isGauge ? {} : {
+                    x: { display: false },
+                    y: { display: false },
+                }
+            }
+        };
+
+        if (isGauge) {
+            cfg.options.rotation = -90;
+            cfg.options.circumference = 180;
+            cfg.options.cutout = '75%';
+            delete cfg.options.scales;
+        }
+
+        new Chart(canvas, cfg);
+    });
+});
+</script>
+{% endblock script %}

@@ -1,0 +1,265 @@
+{% extends "layouts/main-layout.html" %}
+{% load static %}
+
+{% block title %}IoT Dashboard Builder — {{ dashboard.name }}{% endblock %}
+
+{% block css %}
+<link href="https://cdn.jsdelivr.net/npm/gridstack@10.0.1/dist/gridstack.min.css" rel="stylesheet" />
+<link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
+<link href="{% static 'css/pages/iot-dashboard.css' %}" rel="stylesheet" />
+{% endblock %}
+
+{% block content %}
+<input type="hidden" id="csrf-token" value="{{ csrf_token }}">
+<input type="hidden" id="dashboard-id" value="{{ dashboard.id }}">
+<input type="hidden" id="widget-add-url" value="{% url 'iot:widget_add' dashboard.id %}">
+<input type="hidden" id="save-layout-url" value="{% url 'iot:save_layout' dashboard.id %}">
+<input type="hidden" id="rename-url" value="{% url 'iot:dashboard_rename' dashboard.id %}">
+
+<div class="dashboard-builder-shell {% if widgets %}preview-mode{% endif %}">
+
+    <!-- ── Standard Dashboard Heading (Preview Mode Only) ── -->
+    <div class="page-heading preview-mode-element">
+        <div class="d-flex justify-content-between align-items-center">
+            <h3>{{ dashboard.name }}</h3>
+            <button class="btn-register" id="enter-edit-mode-btn">
+                <i class="bi bi-pencil"></i> Edit Layout
+            </button>
+        </div>
+    </div>
+
+    <!-- ── Top Header Bar (Builder Mode Only) ── -->
+    <div class="db-topbar builder-mode-element">
+        <div class="db-topbar-left">
+            <div class="dashboard-name-wrapper">
+                <input type="text"
+                       id="dashboard-name-input"
+                       class="dashboard-name-input"
+                       value="{{ dashboard.name }}"
+                       title="Click to rename">
+                <i class="bi bi-pencil-square dashboard-name-icon"></i>
+            </div>
+            <div>
+                <div class="db-topbar-sub">Drag, resize, and customize your IoT widgets</div>
+            </div>
+        </div>
+
+        <div class="db-topbar-right">
+            <button class="db-btn-preview" id="preview-btn" data-preview="false">
+                <i class="bi bi-eye"></i> Preview
+            </button>
+            <button class="db-btn-save" id="save-layout-btn">
+                <i class="bi bi-check-lg"></i> Save Layout
+            </button>
+            <div class="dropdown">
+                <button class="db-btn-icon" data-bs-toggle="dropdown" aria-expanded="false" title="More options">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                        <form action="{% url 'iot:dashboard_delete' dashboard.id %}" method="POST"
+                              onsubmit="return confirm('Delete this dashboard? This cannot be undone.');">
+                            {% csrf_token %}
+                            <button type="submit" class="dropdown-item text-danger">
+                                <i class="bi bi-trash3 me-2"></i>Delete Dashboard
+                            </button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 3-pane body ── -->
+    <div class="db-body">
+
+        <!-- ── LEFT PANEL — Widget Library ── -->
+        <div class="db-left-panel">
+            <div class="db-panel-header">Add Widgets</div>
+
+            <div class="db-widget-search">
+                <i class="bi bi-search"></i>
+                <input type="text" id="widget-search-input" placeholder="Search widgets…">
+            </div>
+
+            <div class="db-widget-grid" id="widget-type-grid">
+                <!-- Line Chart -->
+                <div class="db-widget-tile" data-type="line_chart" draggable="true" title="Line Chart">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-graph-up"></i>
+                    </div>
+                    <span class="db-widget-tile-label">Line Chart</span>
+                </div>
+                <!-- Gauge -->
+                <div class="db-widget-tile" data-type="gauge" draggable="true" title="Gauge">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-speedometer2"></i>
+                    </div>
+                    <span class="db-widget-tile-label">Gauge</span>
+                </div>
+                <!-- Bar Chart -->
+                <div class="db-widget-tile" data-type="bar_chart" draggable="true" title="Bar Chart">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-bar-chart-fill"></i>
+                    </div>
+                    <span class="db-widget-tile-label">Bar Chart</span>
+                </div>
+                <!-- KPI Card -->
+                <div class="db-widget-tile" data-type="kpi_card" draggable="true" title="KPI Card">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-heart-pulse-fill"></i>
+                    </div>
+                    <span class="db-widget-tile-label">KPI Card</span>
+                </div>
+                <!-- Sensor Table -->
+                <div class="db-widget-tile" data-type="table" draggable="true" title="Sensor Table">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-table"></i>
+                    </div>
+                    <span class="db-widget-tile-label">Sensor Table</span>
+                </div>
+                <!-- Alert List -->
+                <div class="db-widget-tile" data-type="alert_list" draggable="true" title="Alert List">
+                    <div class="db-widget-tile-icon">
+                        <i class="bi bi-bell-fill"></i>
+                    </div>
+                    <span class="db-widget-tile-label">Alert List</span>
+                </div>
+            </div>
+
+            <button class="db-new-widget-btn" id="new-widget-btn">
+                <i class="bi bi-plus-lg"></i> New Widget
+            </button>
+        </div>
+
+        <!-- ── CENTER — Dashboard Canvas ── -->
+        <div class="db-canvas-area">
+            <div class="db-canvas-grid" id="canvas-grid">
+                <!-- Empty state -->
+                <div class="db-empty-state" id="empty-state-msg" {% if widgets %}style="display:none"{% endif %}>
+                    <div class="db-empty-icon">
+                        <i class="bi bi-bar-chart-line"></i>
+                    </div>
+                    <div class="db-empty-title">No widgets yet</div>
+                    <div class="db-empty-desc">Click or drag a widget from the left panel to get started</div>
+                </div>
+
+                <!-- GridStack Canvas -->
+                <div class="grid-stack" id="grid-container">
+                    {% for widget in widgets %}
+                        {% include "iot_dashboard/partials/widget_card.html" with widget=widget %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- ── RIGHT PANEL — Widget Settings ── -->
+        <div class="db-right-panel" id="db-right-panel">
+            <div class="db-settings-header">
+                <div class="db-settings-title">
+                    <i class="bi bi-sliders2-vertical"></i>
+                    Widget Settings
+                </div>
+                <button class="db-settings-close" id="settings-close-btn" title="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <!-- No selection placeholder -->
+            <div class="db-no-selection" id="no-selection-msg">
+                <i class="bi bi-cursor-fill"></i>
+                <p>Click on any widget on the canvas to configure it here.</p>
+            </div>
+
+            <!-- Settings form (hidden until widget selected) -->
+            <div class="db-settings-body" id="settings-form-body" style="display:none">
+                <input type="hidden" id="editing-widget-id" value="">
+
+                <!-- Widget Title -->
+                <div class="db-form-group">
+                    <label class="db-form-label">Widget Title</label>
+                    <input type="text" id="cfg-title" class="db-form-control" placeholder="e.g. Temperature Reading">
+                </div>
+
+                <!-- Data Source — Asset → Device → Sensor cascade -->
+                <div class="db-form-group">
+                    <label class="db-form-label">Data Source</label>
+                    <div class="db-sensor-steps">
+                        <div style="display:flex;align-items:center;gap:0.5rem">
+                            <span class="db-step-badge">1</span>
+                            <select id="cfg-asset" class="db-form-control db-form-select">
+                                <option value="">Select Asset…</option>
+                            </select>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.5rem">
+                            <span class="db-step-badge">2</span>
+                            <select id="cfg-device" class="db-form-control db-form-select" disabled>
+                                <option value="">Select Device…</option>
+                            </select>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.5rem">
+                            <span class="db-step-badge">3</span>
+                            <select id="cfg-sensor" class="db-form-control db-form-select" disabled>
+                                <option value="">Select Sensor…</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="db-settings-divider"></div>
+
+                <!-- Refresh Interval Slider -->
+                <div class="db-form-group">
+                    <div class="db-slider-row">
+                        <label class="db-slider-label">Refresh Interval</label>
+                        <span class="db-slider-val" id="slider-val-display">30s</span>
+                    </div>
+                    <input type="range" id="cfg-refresh" class="db-slider"
+                           min="5" max="120" step="5" value="30">
+                </div>
+
+                <div class="db-settings-divider"></div>
+
+                <!-- Color Theme -->
+                <div class="db-form-group">
+                    <label class="db-form-label">Color Theme</label>
+                    <div class="db-color-swatches" id="color-swatches">
+                        <div class="db-color-swatch active" data-color="#6366f1" style="background:#6366f1"></div>
+                        <div class="db-color-swatch" data-color="#10b981" style="background:#10b981"></div>
+                        <div class="db-color-swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
+                        <div class="db-color-swatch" data-color="#ef4444" style="background:#ef4444"></div>
+                        <div class="db-color-swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
+                        <div class="db-color-swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
+                        <div class="db-color-swatch" data-color="#ec4899" style="background:#ec4899"></div>
+                    </div>
+                </div>
+
+                <div class="db-settings-divider"></div>
+
+                <!-- Width -->
+                <div class="db-form-group">
+                    <label class="db-form-label">Size — Width (columns)</label>
+                    <div class="db-size-btns" id="size-btns">
+                        <button class="db-size-btn" data-cols="4">4</button>
+                        <button class="db-size-btn active" data-cols="6">6</button>
+                        <button class="db-size-btn" data-cols="8">8</button>
+                        <button class="db-size-btn" data-cols="12">12</button>
+                    </div>
+                </div>
+
+                <!-- Apply -->
+                <button class="db-apply-btn" id="apply-settings-btn">
+                    <i class="bi bi-check2-circle"></i> Apply Changes
+                </button>
+            </div>
+        </div>
+
+    </div><!-- /.db-body -->
+</div><!-- /.dashboard-builder-shell -->
+{% endblock %}
+
+{% block script %}
+<script src="https://cdn.jsdelivr.net/npm/gridstack@10.0.1/dist/gridstack-all.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{% static 'js/pages/iot-dashboard.js' %}"></script>
+{% endblock %}

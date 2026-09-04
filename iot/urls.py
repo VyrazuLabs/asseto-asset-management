@@ -61,9 +61,5 @@ urlpatterns = [
     ),
     path("alarms/<int:alarm_id>/ack/", ack_alarm, name="ack_alarm"),
     path("alarms/<int:alarm_id>/resolve/", resolve_alarm, name="resolve_alarm"),
-    path(
-        "telemetry-keys-by-device/<uuid:device_id>/",
-        telemetry_keys_by_device,
-        name="telemetry_keys_by_device",
-    ),
+    path("sensors-by-device/<uuid:device_id>/", sensors_by_device, name="sensors_by_device"),
 ]

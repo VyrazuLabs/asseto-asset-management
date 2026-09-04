@@ -4,12 +4,22 @@
 {% load custom_filters %}
 
 {% block css %}
+<link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
 <link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}" />
 {% endblock css %}
 
 {% block content %}
 <div class="page-heading">
-    <h3>{{ trans.dashboard }}</h3>
+    <div class="d-flex justify-content-between align-items-center">
+        <h3>{{ trans.dashboard }}</h3>
+        <form method="POST" action="{% url 'iot:dashboard_create' %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="name" value="New Dashboard">
+            <button type="submit" class="btn-register">
+                <i class="bi bi-plus-lg"></i> Create IoT Dashboard
+            </button>
+        </form>
+    </div>
 </div>
 
 <div class="page-content">

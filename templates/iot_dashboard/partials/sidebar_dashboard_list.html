@@ -1,0 +1,9 @@
+{% for db in dashboards %}
+<li class="submenu-item {% if request.resolver_match.kwargs.id == db.id %}active{% endif %}">
+    <a href="{% url 'iot:dashboard_detail' db.id %}">{{ db.name }}</a>
+</li>
+{% empty %}
+<li class="submenu-item">
+    <a href="#" class="text-muted"><small>No dashboards yet</small></a>
+</li>
+{% endfor %}
