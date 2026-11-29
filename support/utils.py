@@ -8,19 +8,22 @@ module as dictated by the project rules (DJANGO_DEVELOPMENT_RULES).
 
 import csv
 import logging
+import os
+import uuid
 from itertools import chain
 
 from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils.timezone import now
 
 from assets.models import Asset
 from authentication.models import User
+from notifications.service import NotificationService
 
 from .models import (
     SupportTicket,
@@ -67,16 +70,20 @@ class SupportTicketService:
         return qs.order_by("-created_at")
 
     @staticmethod
-    def stats(user):
-        """Compute stat-card values for the ticket list dashboard."""
+    def stats(user, params=None):
+        """Compute stat-card values for the ticket list dashboard.
+
+        When ``params`` carries a ``client`` value the cards are scoped to
+        that client, matching the filtered listing below them.
+        """
         qs = SupportTicketService.base_queryset(user)
+        if params is not None:
+            qs = SupportTicketService.filter_by_client(qs, params.get("client"))
         return {
             "total_active": qs.exclude(status="4").count(),
-            "pending_parts": qs.filter(
-                status="0", ticket_type="hardware_repair"
-            ).count(),
+            "open_tickets": qs.filter(status="0").count(),
             "overdue_count": qs.filter(status="0", estimated_eta__lt=now()).count(),
-            "critical_count": qs.filter(priority__in=["3", "2"], status="0").count(),
+            "critical_count": qs.exclude(status="4").filter(priority="3").count(),
         }
 
     # ------------------------------------------------------------------
@@ -84,8 +91,28 @@ class SupportTicketService:
     # ------------------------------------------------------------------
 
     @staticmethod
+    def filter_by_client(qs, client_id):
+        """Scope *qs* to a single client when ``client_id`` is a valid UUID.
+
+        Tickets belong to a client either directly (``client`` FK) or through
+        their asset — mirrors the client portal listing. Malformed values are
+        ignored so a hand-edited URL never breaks the page.
+        """
+        client_id = (client_id or "").strip()
+        if not client_id:
+            return qs
+        try:
+            uuid.UUID(str(client_id))
+        except (ValueError, TypeError, AttributeError):
+            logger.warning(f"Ignoring invalid client filter value: {client_id}")
+            return qs
+        return qs.filter(
+            Q(client_id=client_id) | Q(asset__client_id=client_id)
+        ).distinct()
+
+    @staticmethod
     def apply_filters(qs, params):
-        """Apply search, status, priority, and ticket_type filters to *qs*.
+        """Apply search, status, priority, ticket_type and client filters to *qs*.
 
         ``params`` is typically ``request.GET``.
         """
@@ -108,6 +135,8 @@ class SupportTicketService:
         if ticket_type:
             qs = qs.filter(ticket_type=ticket_type)
 
+        qs = SupportTicketService.filter_by_client(qs, params.get("client"))
+
         return qs.order_by("-created_at")
 
     # ------------------------------------------------------------------
@@ -116,12 +145,11 @@ class SupportTicketService:
 
     @staticmethod
     def collect_asset_images(page_object):
-        """Build a dict mapping asset IDs to their first image."""
-        asset_images = {}
-        for ticket in page_object:
-            if ticket.asset:
-                asset_images[ticket.asset.id] = ticket.asset.images.first()
-        return asset_images
+        """Map asset IDs to their newest image, decided in SQL (one query)."""
+        from assets.utils import first_image_map
+
+        asset_ids = [t.asset_id for t in page_object if t.asset_id]
+        return first_image_map(asset_ids)
 
     # ------------------------------------------------------------------
     # List
@@ -145,7 +173,7 @@ class SupportTicketService:
             "priority_choices": PRIORITY_CHOICES,
             "ticket_type_choices": TICKET_TYPE_CHOICES,
             "asset_images": SupportTicketService.collect_asset_images(page_object),
-            **SupportTicketService.stats(request.user),
+            **SupportTicketService.stats(request.user, request.GET),
         }
 
     # ------------------------------------------------------------------
@@ -174,23 +202,38 @@ class SupportTicketService:
     def create(request, form):
         """Create a new ticket with attachments and initial activity."""
         try:
-            ticket = form.save(commit=False)
-            ticket.organization = request.user.organization
-            ticket.created_by = str(request.user.id)
-            ticket.save()
+            with transaction.atomic():
+                ticket = form.save(commit=False)
+                ticket.organization = request.user.organization
+                ticket.created_by = str(request.user.id)
+                ticket.save()
 
-            # Handle file uploads
-            SupportTicketService._save_attachments(
-                ticket, request.FILES.getlist("attachments"), request.user
-            )
+                # Handle file uploads
+                SupportTicketService._save_attachments(
+                    ticket, request.FILES.getlist("attachments"), request.user
+                )
 
-            # Create initial activity
-            TicketActivity.objects.create(
-                ticket=ticket,
-                activity_type="created",
-                description=(f"Ticket initiated by {request.user.get_full_name()}."),
-                performed_by=request.user,
-            )
+                # Create initial activity
+                TicketActivity.objects.create(
+                    ticket=ticket,
+                    activity_type="created",
+                    description=(f"Ticket initiated by {request.user.get_full_name()}."),
+                    performed_by=request.user,
+                )
+
+            # Notify creator + technician
+            try:
+                _notify_ticket_recipients(
+                    ticket,
+                    title_creator=f"Ticket Created: {ticket.ticket_id}",
+                    msg_creator=f"Your ticket '{ticket.subject}' has been created successfully.",
+                    title_tech=f"New Ticket Assigned: {ticket.ticket_id}",
+                    msg_tech=f"You have been assigned ticket '{ticket.subject}'.",
+                    updated_by=request.user,
+                )
+            except Exception:
+                logger.exception("Failed to send ticket-created notifications")
+
             return ticket
         except Exception:
             logger.exception("Error creating support ticket")
@@ -263,7 +306,6 @@ class SupportTicketService:
         "gif",
         "bmp",
         "webp",
-        "svg",
         "pdf",
         "doc",
         "docx",
@@ -289,7 +331,7 @@ class SupportTicketService:
             if f.size > SupportTicketService.MAX_FILE_SIZE:
                 raise ValidationError(f"File '{f.name}' exceeds the 10MB size limit.")
 
-            ext = f.name.split(".")[-1].lower() if "." in f.name else ""
+            ext = os.path.splitext(f.name)[1].lower().lstrip(".")
             if ext not in SupportTicketService.ALLOWED_EXTENSIONS:
                 raise ValidationError(f"File type '.{ext}' is not allowed.")
 
@@ -433,52 +475,79 @@ class SupportTicketService:
                     "Invalid happy code. Please check with the client for the correct code."
                 )
 
-        ticket = form.save(commit=False)
-        ticket.updated_by = str(request.user.id)
-        ticket.save()
+        with transaction.atomic():
+            ticket = form.save(commit=False)
+            ticket.updated_by = str(request.user.id)
+            ticket.save()
 
-        # Log status change
+            # Log status change
+            if old_status != ticket.status:
+                status_map = dict(STATUS_CHOICES)
+                old_label = status_map.get(old_status, old_status)
+                new_label = status_map.get(str(ticket.status), ticket.status)
+                TicketActivity.objects.create(
+                    ticket=ticket,
+                    activity_type="status_changed",
+                    description=(f"Status changed from {old_label} to {new_label}."),
+                    performed_by=request.user,
+                )
+
+            # Log reassignment
+            if old_assigned != ticket.assigned_to:
+                desc = (
+                    f"Ticket assigned to {ticket.assigned_to.get_full_name()}."
+                    if ticket.assigned_to
+                    else "Ticket unassigned."
+                )
+                TicketActivity.objects.create(
+                    ticket=ticket,
+                    activity_type="reassigned",
+                    description=desc,
+                    performed_by=request.user,
+                )
+
+            # Handle note / comment
+            note_content = request.POST.get("note_content", "").strip()
+            if note_content:
+                is_internal = request.POST.get("is_internal") == "on"
+                TicketActivity.objects.create(
+                    ticket=ticket,
+                    activity_type="internal_note" if is_internal else "comment",
+                    description=note_content,
+                    is_internal=is_internal,
+                    performed_by=request.user,
+                )
+
+            # Handle new file uploads
+            SupportTicketService._save_attachments(
+                ticket, request.FILES.getlist("attachments"), request.user
+            )
+
+        # Notify creator + technician of status change
         if old_status != ticket.status:
-            status_map = dict(STATUS_CHOICES)
-            old_label = status_map.get(old_status, old_status)
-            new_label = status_map.get(str(ticket.status), ticket.status)
-            TicketActivity.objects.create(
-                ticket=ticket,
-                activity_type="status_changed",
-                description=(f"Status changed from {old_label} to {new_label}."),
-                performed_by=request.user,
-            )
+            try:
+                status_map = dict(STATUS_CHOICES)
+                old_label = status_map.get(old_status, old_status)
+                new_label = status_map.get(str(ticket.status), ticket.status)
+                _status_change_notify(ticket, old_label, new_label, updated_by=request.user)
+            except Exception:
+                logger.exception("Failed to send ticket status-change notifications (update)")
 
-        # Log reassignment
-        if old_assigned != ticket.assigned_to:
-            desc = (
-                f"Ticket assigned to {ticket.assigned_to.get_full_name()}."
-                if ticket.assigned_to
-                else "Ticket unassigned."
-            )
-            TicketActivity.objects.create(
-                ticket=ticket,
-                activity_type="reassigned",
-                description=desc,
-                performed_by=request.user,
-            )
-
-        # Handle note / comment
-        note_content = request.POST.get("note_content", "").strip()
-        if note_content:
-            is_internal = request.POST.get("is_internal") == "on"
-            TicketActivity.objects.create(
-                ticket=ticket,
-                activity_type="internal_note" if is_internal else "comment",
-                description=note_content,
-                is_internal=is_internal,
-                performed_by=request.user,
-            )
-
-        # Handle new file uploads
-        SupportTicketService._save_attachments(
-            ticket, request.FILES.getlist("attachments"), request.user
-        )
+        # Notify newly assigned technician on reassignment
+        if old_assigned != ticket.assigned_to and ticket.assigned_to:
+            try:
+                NotificationService.send(
+                    user=ticket.assigned_to,
+                    title=f"New Ticket Assigned: {ticket.ticket_id}",
+                    message=f"You have been assigned ticket '{ticket.subject}'.",
+                    icon="bi-ticket-fill",
+                    link=f"/support/tickets/details/{ticket.id}",
+                    object_id=str(ticket.id),
+                    instance_id=str(ticket.id),
+                    updated_by=request.user,
+                )
+            except Exception:
+                logger.exception("Failed to send ticket reassignment notification")
 
         return ticket
 
@@ -495,6 +564,45 @@ class SupportTicketService:
             organization=request.user.organization,
         )
         ticket.soft_delete()
+
+    # ------------------------------------------------------------------
+    # Upload attachments (from detail page)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def upload_attachments(request, ticket_id):
+        """Save files uploaded from the detail page.
+
+        Returns a dict for ``JsonResponse``:
+        ``{"success": True, "html": "...", "count": N}``.
+        Raises ``ValidationError`` when nothing is selected or validation fails.
+        """
+        ticket = get_object_or_404(
+            SupportTicket.undeleted_objects,
+            pk=ticket_id,
+            organization=request.user.organization,
+        )
+
+        files = request.FILES.getlist("attachments")
+        if not files:
+            raise ValidationError("No file selected.")
+
+        SupportTicketService.validate_attachments(files)
+        created = SupportTicketService._save_attachments(
+            ticket, files, request.user
+        )
+
+        html = "".join(
+            render_to_string(
+                "support/includes/doc_card.html", {"att": att}, request=request
+            )
+            for att in created
+        )
+        return {
+            "success": True,
+            "html": html,
+            "count": ticket.attachments.count(),
+        }
 
     # ------------------------------------------------------------------
     # Delete attachment
@@ -572,12 +680,19 @@ class SupportTicketService:
         ticket.save(update_fields=["status", "updated_by"])
 
         status_map = dict(STATUS_CHOICES)
+        old_label = status_map.get(old_status, old_status)
+        new_label = status_map.get(new_status, new_status)
         TicketActivity.objects.create(
             ticket=ticket,
             activity_type="status_changed",
-            description=f"Status changed from {status_map.get(old_status, old_status)} to {status_map.get(new_status, new_status)}.",
+            description=f"Status changed from {old_label} to {new_label}.",
             performed_by=request.user,
         )
+
+        try:
+            _status_change_notify(ticket, old_label, new_label, updated_by=request.user)
+        except Exception:
+            logger.exception("Failed to send ticket status-change notifications (kanban)")
 
         return {"success": True}
 
@@ -592,43 +707,13 @@ class SupportTicketService:
             qs = SupportTicketService.base_queryset(request.user)
             qs = SupportTicketService.apply_filters(qs, request.GET)
 
-            response = HttpResponse(content_type="text/csv")
+            response = StreamingHttpResponse(_csv_ticket_rows(qs), content_type="text/csv")
             response["Content-Disposition"] = 'attachment; filename="tickets.csv"'
-
-            writer = csv.writer(response)
-            writer.writerow(
-                [
-                    "Ticket ID",
-                    "Subject",
-                    "Asset",
-                    "Priority",
-                    "Status",
-                    "Assigned To",
-                    "Created At",
-                ]
-            )
-
-            for ticket in qs:
-                writer.writerow(
-                    [
-                        ticket.ticket_id,
-                        ticket.subject,
-                        ticket.asset.name if ticket.asset else "",
-                        ticket.priority,
-                        ticket.status,
-                        (
-                            ticket.assigned_to.get_full_name()
-                            if ticket.assigned_to
-                            else "Unassigned"
-                        ),
-                        ticket.created_at,
-                    ]
-                )
-
             return response
         except Exception:
             logger.exception("Error exporting tickets CSV")
             return HttpResponse(status=500)
+
 
     # ------------------------------------------------------------------
     # Asset search (JSON API)
@@ -693,11 +778,146 @@ class SupportTicketService:
     @staticmethod
     def _save_attachments(ticket, files, user):
         """Persist a list of uploaded files as ``TicketAttachment`` records."""
-        for f in files:
-            TicketAttachment.objects.create(
-                ticket=ticket,
-                file=f,
-                file_name=f.name,
-                file_size=f.size,
-                uploaded_by=user,
+        SupportTicketService.validate_attachments(files)
+        created = []
+        if not files:
+            return created
+
+        with transaction.atomic():
+            for f in files:
+                created.append(
+                    TicketAttachment.objects.create(
+                        ticket=ticket,
+                        file=f,
+                        file_name=f.name,
+                        file_size=f.size,
+                        uploaded_by=user,
+                    )
+                )
+            if created:
+                file_names = ", ".join(att.file_name for att in created)
+                count = len(created)
+                user_name = user.get_full_name() if hasattr(user, "get_full_name") and user.get_full_name() else getattr(user, "username", "User")
+                desc = (
+                    f"{count} attachment(s) uploaded by {user_name}: {file_names}"
+                    if count > 1
+                    else f"Attachment uploaded by {user_name}: {file_names}"
+                )
+                TicketActivity.objects.create(
+                    ticket=ticket,
+                    activity_type="attachment_added",
+                    description=desc,
+                    performed_by=user,
+                )
+        return created
+
+
+def _notify_ticket_recipients(
+    ticket,
+    title_creator,
+    msg_creator,
+    title_tech,
+    msg_tech,
+    icon="bi-ticket-fill",
+    updated_by=None,
+):
+    """
+    Send in-app notifications to the ticket creator and/or assigned technician.
+    Uses the existing NotificationService — same pattern as consumables.
+    Creator and technician are notified separately with role-appropriate messages.
+    If they are the same person, only one notification is sent.
+    """
+    link = f"/support/tickets/details/{ticket.id}"
+    notified = set()
+
+    # Notify creator
+    creator_id = getattr(ticket, "created_by", None)
+    if creator_id:
+        try:
+            creator = User.objects.get(id=creator_id)
+            NotificationService.send(
+                user=creator,
+                title=title_creator,
+                message=msg_creator,
+                icon=icon,
+                link=link,
+                object_id=str(ticket.id),
+                instance_id=str(ticket.id),
+                updated_by=updated_by,
             )
+            notified.add(creator.id)
+        except (User.DoesNotExist, ValueError):
+            logger.warning("Could not resolve creator user %s for ticket %s", creator_id, ticket.id)
+        except Exception:
+            logger.exception("Failed to send notification to ticket creator %s", creator_id)
+
+    # Notify assigned technician (skip if same as creator)
+    if ticket.assigned_to and ticket.assigned_to.id not in notified:
+        try:
+            NotificationService.send(
+                user=ticket.assigned_to,
+                title=title_tech,
+                message=msg_tech,
+                icon=icon,
+                link=link,
+                object_id=str(ticket.id),
+                instance_id=str(ticket.id),
+                updated_by=updated_by,
+            )
+        except Exception:
+            logger.exception("Failed to send notification to assigned technician %s", ticket.assigned_to.id)
+
+
+def _status_change_notify(ticket, old_label, new_label, updated_by=None):
+    """DRY wrapper for status-change notifications."""
+    _notify_ticket_recipients(
+        ticket,
+        title_creator=f"Ticket {ticket.ticket_id} : Status Updated",
+        msg_creator=f"Your ticket '{ticket.subject}' status changed from '{old_label}' to '{new_label}'.",
+        title_tech=f"Ticket {ticket.ticket_id} : Status Updated",
+        msg_tech=f"Ticket '{ticket.subject}' status changed from '{old_label}' to '{new_label}'.",
+        icon="bi-arrow-repeat",
+        updated_by=updated_by,
+    )
+
+
+def _safe_csv_cell(value):
+    """Prefix cells starting with formula characters to prevent Excel/Sheets injection."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def _csv_ticket_rows(qs):
+    """Yield CSV rows with safe cells for formula injection prevention."""
+    class Echo:
+        def write(self, value):
+            return value
+
+    writer = csv.writer(Echo())
+    yield writer.writerow(
+        [
+            _safe_csv_cell("Ticket ID"),
+            _safe_csv_cell("Subject"),
+            _safe_csv_cell("Asset"),
+            _safe_csv_cell("Priority"),
+            _safe_csv_cell("Status"),
+            _safe_csv_cell("Assigned To"),
+            _safe_csv_cell("Created At"),
+        ]
+    )
+    for ticket in qs:
+        yield writer.writerow(
+            [
+                _safe_csv_cell(ticket.ticket_id),
+                _safe_csv_cell(ticket.subject),
+                _safe_csv_cell(ticket.asset.name if ticket.asset else ""),
+                _safe_csv_cell(ticket.priority),
+                _safe_csv_cell(ticket.status),
+                _safe_csv_cell(
+                    ticket.assigned_to.get_full_name() if ticket.assigned_to else "Unassigned"
+                ),
+                _safe_csv_cell(ticket.created_at),
+            ]
+        )
