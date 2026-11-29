@@ -12,6 +12,13 @@ This project follows [Semantic Versioning](https://semver.org/) and the format i
 
 ---
 
+## [v1.9.1] — 2026-11-30
+
+### Security
+- **Python Dependencies Vulnerability Updates** — Upgraded `svglib` from `1.5.1` to `2.3.1` in `requirements.txt` to remediate exponential resource consumption via nested `<use>` references in `svg2rlg` (Dependabot alert #308).
+
+---
+
 ## [v1.9.0] — 2026-11-30
 
 ### Added
