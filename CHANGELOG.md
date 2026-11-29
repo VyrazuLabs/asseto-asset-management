@@ -12,6 +12,28 @@ This project follows [Semantic Versioning](https://semver.org/) and the format i
 
 ---
 
+## [v1.9.0] — 2026-11-30
+
+### Added
+- **Pluggable SMS Extension & Ticket Notifications (PR #287)** — Added an extensible, provider-agnostic SMS integration (`configurations/migrations/0012_smslog_smsconfiguration.py`, `0013_update_sms_extension_description.py`) with per-organization provider credentials, dynamic configuration UI (`templates/configurations/sms_integration.html`), retry handling, credential validation, attempt logging (`SMSLog`), and automated SMS notifications on support ticket creation.
+- **In-App Support Ticket Creation Notifications (PR #291)** — Added in-app notifications for ticket creators and assigned technicians when support tickets are created, along with notification redirect/view button fixes and aligned notification list and alert UIs.
+- **Asset Bulk CSV Export & Ticket Document Upload (PR #281)** — Added bulk CSV export for assets and document upload support on support ticket details (`templates/support/includes/doc_card.html`).
+
+### Changed
+- **Asset Query & Large Dataset Performance Optimization (PR #283)** — Optimized database queries for asset processing and large datasets, added composite indexes (`assets/migrations/0035_asset_asset_org_created_idx_and_more.py`, `audit/migrations/0002_audit_audit_asset_created_idx.py`), and enforced organization-level scoping across assets and audit logs.
+- **Client Portal Auth & Dynamic Branding (PR #286)** — Integrated Gmail SMTP for OTP email delivery, added OTP attempt tracking (`client_portal/migrations/0002_clientportalotp_attempts.py`), improved session security and error handling, and replaced static logos with dynamic organization-based branding.
+
+### Fixed
+- **Asset & Product Filtering & Counts (PR #288, PR #291)** — Fixed `VariableDoesNotExist` on the asset list product filter, resolved total asset count mismatches between product and asset list pages, and fixed asset redirection based on asset count in vendor and product lists.
+- **Support Ticket & Notification UI / Translations** — Aligned support ticket listing UI, resolved asset update/status/assignment notifications, fixed notification click redirection and view button behavior, and fixed language translation on the consumable details page.
+- **Attachment Deletion CSRF Safety** — Switched ticket edit page attachment deletion to use a POST form with test coverage.
+
+### Security
+- **CSV Injection & Attachment Hardening** — Remediated CSV injection risks in asset and ticket exports and hardened support ticket attachment handling.
+- **Python Dependencies Vulnerability Updates (PR #289)** — Upgraded `msgpack` to `1.2.3`, `pypdf` to `6.21.4`, and `pyasn1` to `0.6.5` in `requirements.txt`.
+
+---
+
 ## [v1.8.4] — 2026-10-25
 
 ### Security
