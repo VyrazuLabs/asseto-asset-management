@@ -5,6 +5,8 @@ import queue
 import threading
 import time
 
+from iot.utils.device_pairing_cache import is_device_telemetry_allowed
+
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE: int = 500  # flush early when this many records queue up
@@ -62,12 +64,16 @@ def _bulk_insert(batch: list) -> None:
             continue
 
         try:
+            device_id = entry.get("device_id")
             for sensor in sensors:
                 if not isinstance(sensor, dict):
                     continue
                 sensor_id = sensor.get("id") or sensor.get("sensor_id")
                 value = _extract_value(sensor)
                 if sensor_id is None or value is None:
+                    continue
+                pairing_id = device_id or sensor_id
+                if not is_device_telemetry_allowed(pairing_id):
                     continue
                 objects.append(
                     SesnorData(sensor_id=str(sensor_id), value=value, timestamp=timestamp)
