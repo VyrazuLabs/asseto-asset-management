@@ -4,8 +4,10 @@ import queue
 
 from iot.models.device_models import Device
 from iot.utils.device_pairing_cache import (
+    clear_device_state,
     is_device_paired_and_verified,
     mark_device_paired,
+    normalize_device_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -30,16 +32,37 @@ def parse_device_heartbeat(message):
 
 
 def complete_device_pairing(device_id) -> bool:
+    """Move a device from PAIRING to PAIRED in the database and cache.
+
+    Args:
+        device_id: Device UUID (dashed or hex) taken from the MQTT topic.
+
+    Returns:
+        True if a device was transitioned, False otherwise.
+    """
+    key = normalize_device_id(device_id)
+    if key is None:
+        return False
     updated = Device.undeleted_objects.filter(
-        id=device_id,
+        id=key,
         is_paired=Device.PairingChoice.PAIRING,
     ).update(is_paired=Device.PairingChoice.PAIRED)
-    if updated:
-        mark_device_paired(device_id)
+    if updated and not mark_device_paired(key):
+        # A stale "pairing" cache entry would block telemetry for a PAIRED
+        # device; dropping it makes reads fall back to the database.
+        clear_device_state(key)
     return bool(updated)
 
 
 def process_device_heartbeat(message) -> bool:
+    """Handle one heartbeat: finish pairing for a pairing device.
+
+    Args:
+        message: ``(topic, payload)`` tuple or a bare payload.
+
+    Returns:
+        True if the heartbeat came from a pairing or paired device.
+    """
     device_type, device_id, data = parse_device_heartbeat(message)
 
     if not is_device_paired_and_verified(device_id):

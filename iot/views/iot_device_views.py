@@ -1,8 +1,9 @@
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.management.utils import get_random_secret_key
 from django.forms import BaseFormSet, formset_factory
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from iot.constants import DEVICE_PAIRING_TIMEOUT_MS
@@ -12,12 +13,19 @@ from iot.forms.device_forms import (
     DeviceForm,
 )
 from iot.models.device_models import Device, DeviceAttachments
-from iot.utils.device_pairing_cache import mark_device_pairing, mark_device_unpaired
+from iot.utils.device_pairing_cache import (
+    clear_device_state,
+    mark_device_pairing,
+    mark_device_unpaired,
+    normalize_device_id,
+)
 from iot.utils.device_utils import (
     add_device_attachment,
     get_device_details,
     get_sesnors_list,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class BaseEditAttachmentFormSet(BaseFormSet):
@@ -174,41 +182,50 @@ def device_details(request, id):
     return render(request, "iot_devices/device-detail.html", context)
 
 
+def _get_organization_device(request, device_id):
+    """Return the undeleted device in the user's organization or raise 404."""
+    key = normalize_device_id(device_id)
+    if key is None:
+        raise Http404("Invalid device id")
+    return get_object_or_404(
+        Device.undeleted_objects,
+        id=key,
+        organization=request.user.organization,
+    )
+
+
 @login_required()
 def paired_device_and_fetched_sesnors(request, device_id):
+    """Start pairing for a device; completion arrives via its heartbeat."""
     if request.method != "POST":
         return HttpResponse(status=405)
 
-    device = get_object_or_404(
-        Device.undeleted_objects,
-        id=device_id,
-        organization=request.user.organization,
-    )
+    device = _get_organization_device(request, device_id)
     device.is_paired = Device.PairingChoice.PAIRING
-    device.save(update_fields=["is_paired"])
+    device.save(update_fields=["is_paired", "updated_at"])
 
-    if mark_device_pairing(device_id):
+    if mark_device_pairing(device.id):
         messages.success(request, f"Device {device.name} is now pairing")
     else:
         device.is_paired = Device.PairingChoice.UNPAIRED
-        device.save(update_fields=["is_paired"])
+        device.save(update_fields=["is_paired", "updated_at"])
         messages.error(request, "Device pairing failed")
     return redirect("iot:devices_list")
 
 
 @login_required()
 def unpair_device(request, device_id):
+    """Unpair a device and stop accepting its telemetry."""
     if request.method != "POST":
         return HttpResponse(status=405)
 
-    device = get_object_or_404(
-        Device.undeleted_objects,
-        id=device_id,
-        organization=request.user.organization,
-    )
+    device = _get_organization_device(request, device_id)
     device.is_paired = Device.PairingChoice.UNPAIRED
-    device.save(update_fields=["is_paired"])
-    mark_device_unpaired(device_id)
+    device.save(update_fields=["is_paired", "updated_at"])
+    if not mark_device_unpaired(device.id):
+        # DB is already UNPAIRED; removing the stale entry stops a cached
+        # "paired" state from letting telemetry through.
+        clear_device_state(device.id)
 
     messages.success(request, f"Device {device.name} is now unpaired")
     return redirect("iot:devices_list")
@@ -216,11 +233,8 @@ def unpair_device(request, device_id):
 
 @login_required()
 def device_pairing_status(request, device_id):
-    device = get_object_or_404(
-        Device.undeleted_objects,
-        id=device_id,
-        organization=request.user.organization,
-    )
+    """Render the pairing badge fragment polled while a device is pairing."""
+    device = _get_organization_device(request, device_id)
     return render(
         request,
         "iot_devices/device-pairing-status.html",
@@ -240,8 +254,8 @@ def devices_list(request):
         context["submenu"] = "devices"
         context["pairing_timeout_ms"] = DEVICE_PAIRING_TIMEOUT_MS
         return render(request, "iot_devices/devices-list.html", context=context)
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.exception("Failed to build device list")
         return render(
             request, "iot_devices/devices-list.html", context={"page_object": []}
         )

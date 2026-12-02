@@ -1,8 +1,11 @@
+import logging
 import threading
 
 from iot.mqtt_client import subscribe_and_listen
 
-SENSOR_TOPIC: list = "device/+/sensor/reading"
+logger = logging.getLogger(__name__)
+
+SENSOR_TOPIC: str = "device/+/sensor/reading"
 DEVICE_HEARTBEAT_TOPIC: str = "device/+/+/heartbeat"
 
 
@@ -45,9 +48,9 @@ def start_sensor_stream():
     ws_worker.start()
     db_worker.start()
 
-    print(f"[Sensor Stream] Listening to {SENSOR_TOPIC}")
-    print("[Sensor Stream] WebSocket worker started")
-    print("[Sensor Stream] DB persistence worker started")
+    logger.info("[Sensor Stream] Listening to %s", SENSOR_TOPIC)
+    logger.info("[Sensor Stream] WebSocket worker started")
+    logger.info("[Sensor Stream] DB persistence worker started")
 
 
 def start_device_heartbeat_stream():
@@ -64,5 +67,5 @@ def start_device_heartbeat_stream():
 
     heartbeat_worker.start()
 
-    print(f"[Device Heartbeat Stream] Listening to {DEVICE_HEARTBEAT_TOPIC}")
-    print("[Device Heartbeat Stream] Worker started")
+    logger.info("[Device Heartbeat Stream] Listening to %s", DEVICE_HEARTBEAT_TOPIC)
+    logger.info("[Device Heartbeat Stream] Worker started")

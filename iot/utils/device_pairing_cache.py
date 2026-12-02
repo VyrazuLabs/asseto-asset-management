@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 import redis
 from django.conf import settings
@@ -27,79 +28,102 @@ def _get_redis_client():
     return _client
 
 
-def mark_device_pairing(device_id):
+def normalize_device_id(device_id):
+    """Return the canonical 32-char hex form of a device UUID.
+
+    Args:
+        device_id: UUID instance or string, dashed or hex.
+
+    Returns:
+        Hex string, or None when the value is empty or not a valid UUID.
+    """
     if not device_id:
+        return None
+    try:
+        return UUID(str(device_id)).hex
+    except ValueError:
+        return None
+
+
+def _set_state(device_id, state) -> bool:
+    key = normalize_device_id(device_id)
+    if key is None:
         return False
     try:
-        _get_redis_client().hset(DEVICE_PAIRING_HASH, device_id, PAIRING)
+        _get_redis_client().hset(DEVICE_PAIRING_HASH, key, state)
     except redis.RedisError as exc:
-        logger.warning("[Pairing Cache] Could not mark %s: %s", device_id, exc)
+        logger.warning("[Pairing Cache] Could not set %s to %s: %s", key, state, exc)
         return False
     return True
 
 
-def mark_device_paired(device_id):
-    if not device_id:
+def mark_device_pairing(device_id) -> bool:
+    """Cache the device as pairing. Returns False if the cache write failed."""
+    return _set_state(device_id, PAIRING)
+
+
+def mark_device_paired(device_id) -> bool:
+    """Cache the device as paired. Returns False if the cache write failed."""
+    return _set_state(device_id, PAIRED)
+
+
+def mark_device_unpaired(device_id) -> bool:
+    """Cache the device as unpaired. Returns False if the cache write failed."""
+    return _set_state(device_id, UNPAIRED)
+
+
+def clear_device_state(device_id) -> bool:
+    """Drop the cached state so reads fall back to the database.
+
+    Used when a cache write failed after the database was already updated,
+    so a stale entry cannot contradict the database.
+    """
+    key = normalize_device_id(device_id)
+    if key is None:
         return False
     try:
-        _get_redis_client().hset(DEVICE_PAIRING_HASH, device_id, PAIRED)
+        _get_redis_client().hdel(DEVICE_PAIRING_HASH, key)
     except redis.RedisError as exc:
-        logger.warning("[Pairing Cache] Could not complete %s: %s", device_id, exc)
+        logger.warning("[Pairing Cache] Could not clear %s: %s", key, exc)
         return False
     return True
 
 
-def mark_device_unpaired(device_id):
-    if not device_id:
-        return False
-    try:
-        _get_redis_client().hset(DEVICE_PAIRING_HASH, device_id, UNPAIRED)
-    except redis.RedisError as exc:
-        logger.warning("[Pairing Cache] Could not unpair %s: %s", device_id, exc)
-        return False
-    return True
-
-
-def _is_device_paired_in_db(device_id):
+def _db_has_state(key, states) -> bool:
     from iot.models.device_models import Device
 
-    return Device.undeleted_objects.filter(
-        id=device_id,
-        is_paired__in=[Device.PairingChoice.PAIRING, Device.PairingChoice.PAIRED],
-    ).exists()
+    return Device.undeleted_objects.filter(id=key, is_paired__in=states).exists()
 
 
-def _is_device_telemetry_allowed_in_db(device_id):
+def _is_state_allowed(device_id, cache_states, db_states) -> bool:
+    key = normalize_device_id(device_id)
+    if key is None:
+        return False
+    try:
+        state = _get_redis_client().hget(DEVICE_PAIRING_HASH, key)
+    except redis.RedisError as exc:
+        logger.warning("[Pairing Cache] Could not read %s: %s", key, exc)
+        return _db_has_state(key, db_states)
+    if state is None:
+        return _db_has_state(key, db_states)
+    return state in cache_states
+
+
+def is_device_paired_and_verified(device_id) -> bool:
+    """Whether the device is pairing or paired, per cache with DB fallback."""
     from iot.models.device_models import Device
 
-    return Device.undeleted_objects.filter(
-        id=device_id, is_paired=Device.PairingChoice.PAIRED
-    ).exists()
+    return _is_state_allowed(
+        device_id,
+        PAIRING_STATES,
+        [Device.PairingChoice.PAIRING, Device.PairingChoice.PAIRED],
+    )
 
 
-def is_device_paired_and_verified(device_id):
-    if not device_id:
-        return False
-    try:
-        state = _get_redis_client().hget(DEVICE_PAIRING_HASH, device_id)
-    except redis.RedisError as exc:
-        logger.warning("[Pairing Cache] Could not read %s: %s", device_id, exc)
-        return _is_device_paired_in_db(device_id)
-    if state is None:
-        return _is_device_paired_in_db(device_id)
-    return state in PAIRING_STATES
+def is_device_telemetry_allowed(device_id) -> bool:
+    """Whether telemetry may be accepted, per cache with DB fallback."""
+    from iot.models.device_models import Device
 
-
-def is_device_telemetry_allowed(device_id):
-    if not device_id:
-        return False
-    try:
-        state = _get_redis_client().hget(DEVICE_PAIRING_HASH, device_id)
-    except redis.RedisError as exc:
-        logger.warning(
-            "[Pairing Cache] Could not read telemetry state %s: %s", device_id, exc
-        )
-        return _is_device_telemetry_allowed_in_db(device_id)
-    if state is None:
-        return _is_device_telemetry_allowed_in_db(device_id)
-    return state in TELEMETRY_ALLOWED_STATES
+    return _is_state_allowed(
+        device_id, TELEMETRY_ALLOWED_STATES, [Device.PairingChoice.PAIRED]
+    )

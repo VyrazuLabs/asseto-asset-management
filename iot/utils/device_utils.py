@@ -1,12 +1,19 @@
+import logging
+from datetime import timedelta
 from uuid import UUID
 
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from common.template_pagination import create_paginated_objects
 from dashboard.models import Organization
+from iot.constants import DEVICE_PAIRING_TIMEOUT_MS
 from iot.models.device_models import Device, DeviceAttachments
+from iot.utils.device_pairing_cache import clear_device_state, mark_device_unpaired
+
+logger = logging.getLogger(__name__)
 
 
 def add_device_attachment(
@@ -27,6 +34,36 @@ def add_device_attachment(
         attachment.save()
 
 
+def expire_stale_pairing(organization) -> int:
+    """Reset devices stuck in PAIRING past the pairing timeout.
+
+    The browser enforces the timeout visually; this makes it durable so a
+    device whose heartbeat never arrived does not stay PAIRING forever.
+
+    Args:
+        organization: Organization whose devices are checked.
+
+    Returns:
+        Number of devices moved back to UNPAIRED.
+    """
+    cutoff = timezone.now() - timedelta(milliseconds=DEVICE_PAIRING_TIMEOUT_MS)
+    stale = Device.undeleted_objects.filter(
+        organization=organization,
+        is_paired=Device.PairingChoice.PAIRING,
+        updated_at__lt=cutoff,
+    )
+    stale_ids = list(stale.values_list("id", flat=True))
+    if not stale_ids:
+        return 0
+    Device.undeleted_objects.filter(id__in=stale_ids).update(
+        is_paired=Device.PairingChoice.UNPAIRED, updated_at=timezone.now()
+    )
+    for device_id in stale_ids:
+        if not mark_device_unpaired(device_id):
+            clear_device_state(device_id)
+    return len(stale_ids)
+
+
 def get_sesnors_list(request):
     try:
         from assets.models import AssetImage
@@ -39,8 +76,8 @@ def get_sesnors_list(request):
             "id", "name", "asset__name", "asset_id", "is_paired", "created_at"
         ).order_by("-created_at")
 
-        if organization:
-            query_objects = query_objects.filter(organization=organization)
+        query_objects = query_objects.filter(organization=organization)
+        expire_stale_pairing(organization)
 
         if search_text:
             id_query = Q()
@@ -56,6 +93,8 @@ def get_sesnors_list(request):
 
         if status_filter == "paired":
             query_objects = query_objects.filter(is_paired=Device.PairingChoice.PAIRED)
+        elif status_filter == "pairing":
+            query_objects = query_objects.filter(is_paired=Device.PairingChoice.PAIRING)
         elif status_filter == "unpaired":
             query_objects = query_objects.filter(
                 is_paired=Device.PairingChoice.UNPAIRED
@@ -86,6 +125,7 @@ def get_sesnors_list(request):
 
 
 def get_device_details(request, id):
+    expire_stale_pairing(request.user.organization)
     device = get_object_or_404(
         Device.undeleted_objects, pk=id, organization=request.user.organization
     )

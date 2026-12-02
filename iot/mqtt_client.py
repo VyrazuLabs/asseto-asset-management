@@ -1,8 +1,11 @@
+import logging
 import os
 import queue
 import threading
 
 import paho.mqtt.client as mqtt
+
+logger = logging.getLogger(__name__)
 
 # Single global MQTT client — imported by views, apps.py, etc.
 _mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -37,7 +40,7 @@ def subscribe_and_listen(topics, include_topic: bool = False) -> queue.Queue:
         for topic in topics:
             _mqtt_client.subscribe(topic)
     else:
-        print(f"[MQTT] Skipping subscribe to {topics} broker not connected.")
+        logger.warning("[MQTT] Skipping subscribe to %s; broker not connected", topics)
 
     return message_queue
 
@@ -57,16 +60,16 @@ def unsubscribe_listeners(topic: str, message_queue: queue.Queue):
 
 def on_connect(client, userdata, flags, reason_code, properties):
     global _is_connected
-    print(f"[MQTT] Connected: {reason_code}")
+    logger.info("[MQTT] Connected: %s", reason_code)
     _is_connected = True
     with _lock:
         topics = list(_topic_listeners.keys())
     for topic in topics:
         try:
             client.subscribe(topic)
-            print(f"[MQTT] Resubscribed to {topic}")
+            logger.info("[MQTT] Resubscribed to %s", topic)
         except Exception as exc:
-            print(f"[MQTT] Resubscribe failed for {topic}: {exc}")
+            logger.error("[MQTT] Resubscribe failed for %s: %s", topic, exc)
 
 
 def on_message(client, userdata, message):
@@ -84,13 +87,13 @@ def on_message(client, userdata, message):
 
 
 def on_subscribe(client, userdata, mid, reason_code_list, properties):
-    print(f"[MQTT] Subscription acknowledged by broker for mid={mid}")
+    logger.info("[MQTT] Subscription acknowledged by broker for mid=%s", mid)
 
 
 def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
     global _is_connected
     _is_connected = False
-    print(f"[MQTT] Disconnected: {reason_code}")
+    logger.warning("[MQTT] Disconnected: %s", reason_code)
 
 
 # Register MQTT Event Callbacks
@@ -114,7 +117,6 @@ def start_mqtt():
     error and continue without raising this allows the Django server to start even
     when MQTT is unavailable.
     """
-    global _is_connected
     if _is_connected:
         return
 
@@ -125,11 +127,9 @@ def start_mqtt():
     try:
         _mqtt_client.connect(broker_host, broker_port, keepalive=60)
     except Exception as exc:  # Catch timeout, socket errors, etc.
-        print(f"[MQTT] Connection failed to {broker_host}:{broker_port} {exc}")
-        print("[MQTT] Running without broker MQTT dependent features will be disabled.")
-        _is_connected = False
+        logger.error("[MQTT] Connection failed to %s:%s %s", broker_host, broker_port, exc)
+        logger.warning("[MQTT] Running without broker; MQTT dependent features disabled")
         return
 
     _mqtt_client.loop_start()
-    _is_connected = True
-    print("[MQTT] Client started")
+    logger.info("[MQTT] Client started")
