@@ -267,11 +267,14 @@
                     }
                     if (!message || message.type !== "sensor_message") return;
                     const payload = message.data || {};
-                    const sensors = payload.sensors || [];
+                    let match = null;
 
-                    // Find the sensor matching this page's sensor ID
-                    const match = sensors.find(function (s) {
-                        return String(s.id) === String(sensorId);
+                    Object.keys(payload).forEach(function (key) {
+                        const detail = payload[key];
+                        if (!detail || typeof detail !== "object") return;
+                        if (String(detail.sensor) === String(sensorId) || String(key) === String(sensorId)) {
+                            match = detail;
+                        }
                     });
                     if (!match) return;
 

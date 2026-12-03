@@ -4,6 +4,8 @@ UNIT_BY_TYPE = {
     "sound": "dB"
 }
 
+DEVICE_PAIRING_TIMEOUT_MS = 30000
+
 # Existing unit mapper for conversion options
 UNIT_MAPPER = {
     "temperature": [
