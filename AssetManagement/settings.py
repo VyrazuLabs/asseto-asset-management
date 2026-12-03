@@ -46,6 +46,13 @@ elif file_name and file_name.strip().strip("'\""):
 
 LOGIN_REDIRECT_URL = "/"
 
+# Single source of truth for the app version (see VERSION in repo root).
+# Bump this file as part of the release checklist in RELEASING.md.
+try:
+    APP_VERSION = (BASE_DIR / "VERSION").read_text().strip() or "0.0.0"
+except OSError:
+    APP_VERSION = "0.0.0"
+
 DEBUG = True
 
 CELERY_BROKER_URL = "redis://127.0.0.1:6380/0"
@@ -163,6 +170,7 @@ try:
                     "configurations.context_processors.login_page_logo",
                     "django.template.context_processors.request",
                     "configurations.context_processors.translations",
+                    "configurations.context_processors.app_version",
                 ],
             },
         },
@@ -180,6 +188,7 @@ except Exception:
                     "django.contrib.auth.context_processors.auth",
                     "django.contrib.messages.context_processors.messages",
                     "configurations.context_processors.translations",
+                    "configurations.context_processors.app_version",
                 ],
             },
         },
