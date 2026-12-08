@@ -3,41 +3,43 @@
 
     if (typeof ApexCharts === "undefined") return;
 
-    document.addEventListener("DOMContentLoaded", function () {
-        const root = document.getElementById("deviceTelemetry");
-        if (!root) return;
+    function getTheme() {
+        const isDark =
+            document.body.classList.contains("theme-dark") ||
+            document.body.classList.contains("dark") ||
+            localStorage.getItem("theme") === "theme-dark";
+        return {
+            mode: isDark ? "dark" : "light",
+            value: isDark ? "#FFFFFF" : "#1E293B",
+            track: isDark ? "#2D2D44" : "#F1F5F9",
+        };
+    }
+
+    function formatValue(value) {
+        if (!Number.isFinite(value)) return "--";
+        return String(Number(value.toFixed(2)));
+    }
+
+    function initDeviceTelemetry(root) {
+        if (!root || root.dataset.telemetryInitialized === "true") return;
+        root.dataset.telemetryInitialized = "true";
 
         const deviceId = String(root.dataset.deviceId || "");
         const pairingStatusUrl = root.dataset.pairingStatusUrl || "";
         let started = false;
 
-        const bodyEl = document.getElementById("deviceTelemetryBody");
-        const pairingNoticeEl = document.getElementById("deviceTelemetryPairingNotice");
-        const gaugesEl = document.getElementById("deviceTelemetryGauges");
-        const emptyEl = document.getElementById("deviceTelemetryEmpty");
-        const statusEl = document.getElementById("deviceTelemetryStatus");
-        const updatedEl = document.getElementById("deviceTelemetryUpdated");
+        const bodyEl = root.querySelector("[data-telemetry-body]");
+        const pairingNoticeEl = root.querySelector("[data-telemetry-pairing-notice]");
+        const gaugesEl = root.querySelector("[data-telemetry-gauges]");
+        const emptyEl = root.querySelector("[data-telemetry-empty]");
+        const statusEl = root.querySelector("[data-telemetry-status]");
+        const updatedEl = root.querySelector("[data-telemetry-updated]");
+
+        if (!bodyEl || !gaugesEl) return;
 
         const gauges = new Map();
         const ranges = new Map();
         const readings = new Map();
-
-        function getTheme() {
-            const isDark =
-                document.body.classList.contains("theme-dark") ||
-                document.body.classList.contains("dark") ||
-                localStorage.getItem("theme") === "theme-dark";
-            return {
-                mode: isDark ? "dark" : "light",
-                value: isDark ? "#FFFFFF" : "#1E293B",
-                track: isDark ? "#2D2D44" : "#F1F5F9",
-            };
-        }
-
-        function formatValue(value) {
-            if (!Number.isFinite(value)) return "--";
-            return String(Number(value.toFixed(2)));
-        }
 
         function getRange(type, value) {
             let range = ranges.get(type);
@@ -54,7 +56,10 @@
 
         function toPercent(type, value) {
             const range = getRange(type, value);
-            return Math.max(0, Math.min(100, ((value - range.min) * 100) / (range.max - range.min)));
+            return Math.max(
+                0,
+                Math.min(100, ((value - range.min) * 100) / (range.max - range.min))
+            );
         }
 
         function gaugeMeta(type, reading) {
@@ -156,7 +161,11 @@
                     const gauge = gauges.get(type);
                     gauge.title.textContent = reading.sensor || String(type);
                     gauge.meta.textContent = gaugeMeta(type, reading);
-                    gauge.chart.updateOptions(gaugeOptions(type, reading), true, false);
+                    gauge.chart.updateOptions(
+                        gaugeOptions(type, reading),
+                        true,
+                        false
+                    );
                 } else {
                     createGauge(type, reading);
                 }
@@ -262,13 +271,16 @@
         const observer = new MutationObserver(function () {
             applyTheme();
         });
-        observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+        observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ["class"],
+        });
 
         function start() {
             if (started) return;
             started = true;
             bodyEl.hidden = false;
-            pairingNoticeEl.hidden = true;
+            if (pairingNoticeEl) pairingNoticeEl.hidden = true;
             setStatus("Connecting…", false);
             connect();
         }
@@ -302,5 +314,12 @@
         } else {
             watchPairing();
         }
-    });
+    }
+
+    function initAll() {
+        document.querySelectorAll("[data-device-telemetry]").forEach(initDeviceTelemetry);
+    }
+
+    document.addEventListener("DOMContentLoaded", initAll);
+    window.initDeviceTelemetry = initDeviceTelemetry;
 })();
