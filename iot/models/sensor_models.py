@@ -89,13 +89,3 @@ class SesnorData(models.Model):
     class Meta:
         db_table = "sensor_data"
         ordering = ["-timestamp"]
-
-
-class SesnorAlarmNotifiction(TimeStampModel):
-    id = models.AutoField(primary_key=True)
-    heading = models.CharField(max_length=255, null=True)
-    description = models.CharField(max_length=255, null=True)
-    alarm_id = models.ForeignKey(
-        SensorAlarm, on_delete=models.CASCADE, related_name="sesnor_alarm"
-    )
-    has_seen = models.BooleanField(default=False)

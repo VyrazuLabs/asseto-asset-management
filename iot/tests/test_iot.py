@@ -189,7 +189,7 @@ class TelemetryKeysCacheTests(SimpleTestCase):
                 return_value=redis_client,
             ),
             patch.object(
-                telemetry_keys_cache, "_store_in_db", return_value=True
+                telemetry_keys_cache, "_store_in_db", return_value=(True, True)
             ) as store_in_db,
         ):
             created = telemetry_keys_cache.register_telemetry_key(DEVICE_ID, "humidity")
@@ -212,7 +212,7 @@ class TelemetryKeysCacheTests(SimpleTestCase):
                 return_value=redis_client,
             ),
             patch.object(
-                telemetry_keys_cache, "_store_in_db", return_value=True
+                telemetry_keys_cache, "_store_in_db", return_value=(True, True)
             ) as store_in_db,
         ):
             created = telemetry_keys_cache.register_telemetry_key(DEVICE_ID, "pressure")

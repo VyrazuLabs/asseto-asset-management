@@ -306,6 +306,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // Ensure the telemetry_key select is enabled on submit so its value (or a
+  // required-field error) is actually posted even if the cascade is mid-fetch.
+  const addThresholdForm = document.getElementById('addThresholdForm');
+  if (addThresholdForm && addTelemetryKeySelect) {
+    addThresholdForm.addEventListener('submit', function () {
+      addTelemetryKeySelect.disabled = false;
+    });
+  }
+
   // ── Device → Telemetry Key cascade for Edit Rule modals ─────────────────
   document.querySelectorAll('.edit-device-select').forEach(function (deviceSelect) {
     const thresholdId = deviceSelect.dataset.thresholdId;

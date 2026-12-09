@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django import forms
 
 from iot.models.device_models import Device, DeviceTelemetryKeys
@@ -71,11 +73,11 @@ class SensorThresholdForm(forms.ModelForm):
         self._organization = kwargs.pop("organization", None)
         super().__init__(*args, **kwargs)
 
-        # Build device queryset
+        # Build device queryset — never expose another org's devices.
         if self._organization:
             device_qs = Device.undeleted_objects.filter(organization=self._organization)
         else:
-            device_qs = Device.undeleted_objects.all()
+            device_qs = Device.undeleted_objects.none()
         self.fields["device"].queryset = device_qs
 
         # Determine selected device from POST data or instance
@@ -89,25 +91,29 @@ class SensorThresholdForm(forms.ModelForm):
                 else None
             )
 
+        # Validate the posted device id up front so a malformed UUID becomes a
+        # form error instead of a 500 from the queryset filter below.
+        if selected_device_id:
+            try:
+                selected_device_id = str(UUID(str(selected_device_id)))
+            except (TypeError, ValueError, AttributeError):
+                selected_device_id = None
+                self.add_error("device", "Select a valid device.")
+
         # Telemetry key can only be selected after a device is chosen
         if not selected_device_id:
             self.fields["telemetry_key"].widget.attrs["disabled"] = True
 
-        # Build telemetry key queryset filtered by device
-        if selected_device_id:
+        # Build telemetry key queryset filtered by device (org-scoped only)
+        if not self._organization:
+            telemetry_key_qs = DeviceTelemetryKeys.objects.none()
+        elif selected_device_id:
             telemetry_key_qs = DeviceTelemetryKeys.objects.filter(
-                device_id=selected_device_id
-            )
-            if self._organization:
-                telemetry_key_qs = telemetry_key_qs.filter(
-                    organization=self._organization
-                )
-        elif self._organization:
-            telemetry_key_qs = DeviceTelemetryKeys.objects.filter(
-                organization=self._organization
+                device_id=selected_device_id,
+                organization=self._organization,
             )
         else:
-            telemetry_key_qs = DeviceTelemetryKeys.objects.all()
+            telemetry_key_qs = DeviceTelemetryKeys.objects.none()
         self.fields["telemetry_key"].queryset = telemetry_key_qs.order_by("key_name")
 
         # Pre-select device when editing an existing threshold

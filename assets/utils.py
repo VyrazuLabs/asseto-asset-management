@@ -42,6 +42,7 @@ from django.db.models import Sum, Count
 from notifications.utils import notifications_call
 from assets.barcode import generate_barcode
 from .models import AssetSpecification
+from iot.models.device_models import Device
 
 PAGE_SIZE = 25
 ORPHANS = 1
@@ -434,8 +435,6 @@ def get_linked_devices(asset, organization):
     """Return the IoT devices linked to an asset."""
     if asset is None:
         return []
-
-    from iot.models.device_models import Device
 
     return list(
         Device.undeleted_objects.filter(

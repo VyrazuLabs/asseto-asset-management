@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from iot.forms.threshold_forms import SensorThresholdForm
-from iot.models.device_models import Device, DeviceTelemetryKeys
+from iot.models.device_models import Device
 from iot.models.sensor_models import SensorAlarm, SensorThreshold
 
 logger = logging.getLogger(__name__)
@@ -193,12 +193,8 @@ def build_threshold_alarm_context(request, tab="alarms", threshold_form=None):
         threshold_form = SensorThresholdForm(organization=organization)
 
     if organization:
-        telemetry_keys = DeviceTelemetryKeys.objects.filter(
-            organization=organization
-        ).select_related("device")
         devices = Device.undeleted_objects.filter(organization=organization)
     else:
-        telemetry_keys = DeviceTelemetryKeys.objects.select_related("device").all()
         devices = Device.undeleted_objects.all()
 
     return {
@@ -209,7 +205,6 @@ def build_threshold_alarm_context(request, tab="alarms", threshold_form=None):
         "alarms_page_obj": alarms_page_obj,
         "thresholds_page_obj": thresholds_page_obj,
         "threshold_form": threshold_form,
-        "telemetry_keys": telemetry_keys,
         "devices": devices,
         "active_alarms_count": active_alarms_count,
         "acknowledged_alarms_count": acknowledged_alarms_count,

@@ -227,6 +227,13 @@ read -s -p "EMAIL_HOST_PASSWORD: " EMAIL_HOST_PASSWORD
 echo ""
 read -p "EMAIL_PORT: " EMAIL_PORT
 
+# Optional MQTT broker configuration (used by the IoT consumer)
+echo -e "\n${YELLOW}${BOLD}Provide the MQTT broker details now, or configure them later in the .env file.${NC}"
+read -p "MQTT_BROKER_HOST [localhost]: " USER_MQTT_HOST
+MQTT_BROKER_HOST=${USER_MQTT_HOST:-localhost}
+read -p "MQTT_BROKER_PORT [1883]: " USER_MQTT_PORT
+MQTT_BROKER_PORT=${USER_MQTT_PORT:-1883}
+
 # Configure Server Domain / Host
 echo -e "\n${BOLD}Configure Server Domain / Host:${NC}"
 echo -e "Enter the domain name or IP address where this application will be accessed."
@@ -262,6 +269,9 @@ DB_USERNAME="$DB_USER"
 DB_PASSWORD="$DB_PASSWORD"
 DB_HOST="db"
 DB_PORT="$DB_PORT"
+
+MQTT_BROKER_HOST="$MQTT_BROKER_HOST"
+MQTT_BROKER_PORT="$MQTT_BROKER_PORT"
 
 ALLOWED_HOSTS="$ALLOWED_HOSTS"
 CSRF_TRUSTED_ORIGINS="$CSRF_TRUSTED_ORIGINS"
@@ -330,6 +340,16 @@ services:
       db:
         condition: service_healthy
 
+  iot-consumer:
+    build: .
+    command: python manage.py run_iot_consumer
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   db:
     image: postgres:15-alpine
     restart: always
@@ -378,6 +398,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  iot-consumer:
+    build: .
+    command: python manage.py run_iot_consumer
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 
   db:
     image: mysql:8.0
