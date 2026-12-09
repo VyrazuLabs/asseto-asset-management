@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from iot.forms.sensor_forms import SensorThresholdForm
-from iot.models.sensor_models import Sensor, SensorAlarm, SensorThreshold
+from iot.forms.threshold_forms import SensorThresholdForm
+from iot.models.device_models import DeviceTelemetryKeys
+from iot.models.sensor_models import SensorAlarm, SensorThreshold
 from iot.utils.threshold_utils import (
     acknowledge_alarm as _acknowledge_alarm,
     build_threshold_alarm_context,
@@ -35,7 +36,9 @@ def create_threshold_rule(request):
         messages.success(request, "Threshold rule created successfully")
         return redirect("/iot/thresholds-alarms/?tab=rules")
 
-    messages.error(request, "Failed to create threshold rule. Please fix the errors below.")
+    messages.error(
+        request, "Failed to create threshold rule. Please fix the errors below."
+    )
     ctx = build_threshold_alarm_context(request, tab="rules", threshold_form=form)
     return render(request, "threshold/threshold-alarms.html", ctx)
 
@@ -81,10 +84,13 @@ def update_threshold_rule(request, threshold_id):
         messages.success(request, "Threshold rule updated successfully")
         return redirect("/iot/thresholds-alarms/?tab=rules")
 
-    error_msg = "; ".join(
-        f"{form.fields[field].label or field}: {', '.join(errs)}"
-        for field, errs in result.errors.items()
-    ) or "Failed to update threshold rule."
+    error_msg = (
+        "; ".join(
+            f"{form.fields[field].label or field}: {', '.join(errs)}"
+            for field, errs in result.errors.items()
+        )
+        or "Failed to update threshold rule."
+    )
     messages.error(request, error_msg)
     return redirect("iot:threshold_alarms")
 
@@ -101,11 +107,14 @@ def delete_threshold_rule(request, threshold_id):
 
 
 @login_required()
-def sensors_by_device(request, device_id):
-    """Return JSON list of sensors belonging to a device (for cascading dropdown)."""
+def telemetry_keys_by_device(request, device_id):
+    """Return JSON list of telemetry keys for a device (for cascading dropdown)."""
     organization = getattr(request.user, "organization", None)
-    qs = Sensor.undeleted_objects.filter(device_id=device_id)
+    qs = DeviceTelemetryKeys.objects.filter(device_id=device_id)
     if organization:
         qs = qs.filter(organization=organization)
-    data = [{"id": str(s.id), "name": s.name, "unit": s.unit} for s in qs]
-    return JsonResponse({"sensors": data})
+    data = [
+        {"id": str(key.id), "key_name": key.key_name, "device_id": str(key.device_id)}
+        for key in qs.order_by("key_name")
+    ]
+    return JsonResponse({"telemetry_keys": data})

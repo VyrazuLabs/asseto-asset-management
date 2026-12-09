@@ -42,13 +42,7 @@ from django.db.models import Sum, Count
 from notifications.utils import notifications_call
 from assets.barcode import generate_barcode
 from .models import AssetSpecification
-
-try:
-    from iot.models.device_models import Device
-    from iot.models.sensor_models import Sensor
-except ImportError:
-    Device = None
-    Sensor = None
+from iot.models.device_models import Device
 
 PAGE_SIZE = 25
 ORPHANS = 1
@@ -437,6 +431,18 @@ def get_asset_images(asset):
     return images
 
 
+def get_linked_devices(asset, organization):
+    """Return the IoT devices linked to an asset."""
+    if asset is None:
+        return []
+
+    return list(
+        Device.undeleted_objects.filter(
+            asset=asset, organization=organization
+        ).order_by("name")
+    )
+
+
 def details_of_asset(request, id):
     get_audit_history = Audit.objects.filter(asset_id=id)
     get_audit_image = get_audit_images(id)
@@ -450,26 +456,6 @@ def details_of_asset(request, id):
     )
     maintenance_form = MaintenanceRecordForm(organization=request.user.organization)
 
-    sensors = []
-    sensors_page = 1
-    sensors_total_pages = 1
-    sensors_total_count = 0
-    if Device and Sensor and asset:
-        devices = Device.objects.filter(
-            asset=asset, organization=request.user.organization
-        )
-        all_sensors = Sensor.objects.filter(device__in=devices).select_related("device")
-        sensors_total_count = all_sensors.count()
-        paginator = Paginator(all_sensors, 5)
-        sensors_page = request.GET.get("sensors_page", 1)
-        try:
-            sensors_page = int(sensors_page)
-        except (TypeError, ValueError):
-            sensors_page = 1
-        sensors_page_obj = paginator.get_page(sensors_page)
-        sensors = sensors_page_obj
-        sensors_total_pages = paginator.num_pages
-
     context = asset_details(
         request,
         get_audit_history,
@@ -481,10 +467,9 @@ def details_of_asset(request, id):
         asset_barcode,
         maintenance_records,
         maintenance_form,
-        sensors,
-        sensors_page,
-        sensors_total_pages,
-        sensors_total_count,
+    )
+    context["linked_devices"] = get_linked_devices(
+        context.get("asset"), request.user.organization
     )
     return context
 
@@ -500,10 +485,6 @@ def asset_details(
     asset_barcode,
     maintenance_records=None,
     maintenance_form=None,
-    sensors=None,
-    sensors_page=1,
-    sensors_total_pages=1,
-    sensors_total_count=0,
 ):
     audit_data = []
     if get_audit_history:
@@ -676,10 +657,6 @@ def asset_details(
         "get_date_format": get_date_format,
         "get_currency": get_currency,
         "eol_date": eol_date,
-        "sensors": sensors,
-        "sensors_page": sensors_page,
-        "sensors_total_pages": sensors_total_pages,
-        "sensors_total_count": sensors_total_count,
     }
 
     return context

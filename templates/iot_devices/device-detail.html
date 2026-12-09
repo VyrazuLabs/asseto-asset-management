@@ -131,30 +131,31 @@
     {# ── Telemetry Section ─────────────────────────────────────────────────── #}
     <div class="info-card device-telemetry-card"
          id="deviceTelemetry"
+         data-device-telemetry
          data-device-id="{{ device_id }}"
          data-is-paired="{{ device.is_paired }}"
          data-pairing-status-url="{% url 'iot:device_pairing_status' device_id %}">
         <div class="card-header-custom">
             <i class="bi bi-activity"></i>
             <h2><span>Telemetry</span></h2>
-            <span class="device-telemetry-status" id="deviceTelemetryStatus">
+            <span class="device-telemetry-status" data-telemetry-status>
                 {% if device.is_paired == 2 %}Connecting…{% else %}Waiting for pairing{% endif %}
             </span>
         </div>
-        <div class="device-telemetry-body" id="deviceTelemetryBody"
+        <div class="device-telemetry-body" data-telemetry-body
              {% if device.is_paired != 2 %}hidden{% endif %}>
             <div class="device-telemetry-updated">
-                Last update: <span id="deviceTelemetryUpdated">--</span>
+                Last update: <span data-telemetry-updated>--</span>
             </div>
 
-            <div class="device-telemetry-gauges" id="deviceTelemetryGauges"></div>
+            <div class="device-telemetry-gauges" data-telemetry-gauges></div>
 
-            <div class="device-telemetry-empty" id="deviceTelemetryEmpty">
+            <div class="device-telemetry-empty" data-telemetry-empty>
                 <i class="bi bi-broadcast"></i>
                 <p>Waiting for live telemetry from <strong>{{ device_id }}</strong>…</p>
             </div>
         </div>
-        <div class="device-telemetry-empty" id="deviceTelemetryPairingNotice"
+        <div class="device-telemetry-empty" data-telemetry-pairing-notice
              {% if device.is_paired == 2 %}hidden{% endif %}>
             <i class="bi bi-link-45deg"></i>
             <p>Pair the device to view live telemetry.</p>
@@ -170,7 +171,7 @@
 
 {% block script %}
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
-<script src="{% static 'js/pages/device_telemetry.js' %}" defer></script>
+<script src="{% static 'js/pages/device_telemetry.js' %}?v=20261203" defer></script>
 <script>
 (function () {
     "use strict";

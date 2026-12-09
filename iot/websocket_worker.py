@@ -6,6 +6,7 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 from iot.utils.device_pairing_cache import is_device_telemetry_allowed
+from iot.utils.telemetry_keys_cache import register_telemetry_key
 from iot.utils.threshold_utils import alarm_engine
 
 logger = logging.getLogger(__name__)
@@ -24,19 +25,35 @@ def sensor_websocket_worker(message_queue: queue.Queue):
         except json.JSONDecodeError:
             data = payload
 
-        logger.info("[WS Worker] Recieved: %s", data)
+        logger.info("[WS Worker] Received: %s", data)
 
         from iot.helpers import transform_telemetry_payload
 
         transformed = transform_telemetry_payload(data)
-        filtered = {
-            key: sensor
-            for key, sensor in transformed.items()
-            if is_device_telemetry_allowed(sensor.get("device_id") or sensor.get("sensor"))
-        }
+
+        filtered = {}
+        for key, sensor in transformed.items():
+            device_id = sensor.get("device_id")
+            if not device_id:
+                logger.warning(
+                    "[WS Worker] Skipping sensor %s: missing device_id", key
+                )
+                continue
+            if not is_device_telemetry_allowed(device_id):
+                continue
+            sensor["device_id"] = device_id
+            filtered[key] = sensor
 
         # Evaluate each sensor reading against all its thresholds, skipping missing values
         for key, sensor in filtered.items():
+            device_id = sensor["device_id"]
+            try:
+                register_telemetry_key(device_id, key)
+            except Exception as exc:
+                logger.error(
+                    "[WS Worker] Telemetry key cache error for %s: %s", key, exc
+                )
+
             try:
                 # If the sensor value is None, skip alarm evaluation
                 if sensor["value"] is None:
@@ -45,7 +62,7 @@ def sensor_websocket_worker(message_queue: queue.Queue):
                         key,
                     )
                     continue
-                alarm_engine.evaluate(sensor["sensor"], sensor["value"])
+                alarm_engine.evaluate(device_id, key, sensor["value"])
             except Exception as exc:
                 logger.error("[WS Worker] AlarmEngine error for sensor %s: %s", key, exc)
 

@@ -589,30 +589,6 @@ body.theme-dark .status-completed { background: #15302a; color: #6ee7b7; border-
   white-space: nowrap;
 }
 
-/* ── IoT Sensors & Telemetry ────────────────────────────────────────────── */
-.live-monitoring-badge {
-  background: #d1fae5;
-  color: #059669;
-  border-radius: 20px;
-  padding: 4px 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.live-monitoring-badge::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background-color: #10b981;
-  border-radius: 50%;
-}
-.sensor-status-active { background: #d1fae5; color: #059669; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; }
-.sensor-status-warning { background: #fef08a; color: #ca8a04; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; }
-.sensor-status-active::before { content: "• "; color: #10b981; }
-.sensor-status-warning::before { content: "• "; color: #eab308; }
 .text-good { color: #059669; font-weight: 600; }
 .text-check { color: #dc2626; font-weight: 600; }
 
@@ -759,6 +735,48 @@ body.theme-dark .predicted-failure-card { border-color: var(--color-border); }
 body.theme-dark .recommendation-card { background: #2a2a3d; }
 body.theme-dark .alert-critical { background: #451a1a; border-color: #7f1d1d; }
 body.theme-dark .alert-warning { background: #422a08; border-color: #713f12; }
-body.theme-dark .live-monitoring-badge { background: #064e3b; color: #34d399; }
-body.theme-dark .sensor-status-active { background: #064e3b; color: #34d399; }
-body.theme-dark .sensor-status-warning { background: #422a08; color: #facc15; }
+
+/* ── Live device telemetry on asset details ─────────────────────────────── */
+.asset-telemetry-devices {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.asset-telemetry-device.device-telemetry-card {
+  margin-bottom: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.asset-telemetry-device-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background: rgba(79, 70, 229, 0.04);
+}
+
+.asset-telemetry-device-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.asset-telemetry-device .device-telemetry-body {
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.asset-telemetry-device .device-telemetry-status {
+  margin-left: 0;
+}
+
+body.theme-dark .asset-telemetry-device-header {
+  background: rgba(129, 140, 248, 0.08);
+}

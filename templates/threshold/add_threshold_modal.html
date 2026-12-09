@@ -19,11 +19,11 @@
               {{ threshold_form.device }}
             </div>
             <div class="col-md-6">
-              <label for="{{ threshold_form.sensor.id_for_label }}" class="form-label">
-                Sensor <span class="text-danger">*</span>
+              <label for="{{ threshold_form.telemetry_key.id_for_label }}" class="form-label">
+                Telemetry Key <span class="text-danger">*</span>
               </label>
-              {{ threshold_form.sensor }}
-              {% for error in threshold_form.sensor.errors %}
+              {{ threshold_form.telemetry_key }}
+              {% for error in threshold_form.telemetry_key.errors %}
                 <span class="field-error">{{ error }}</span>
               {% endfor %}
             </div>

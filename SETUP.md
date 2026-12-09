@@ -46,7 +46,7 @@ Asseto features an interactive setup wizard script (`setup.sh`) that automates c
 1. **Verifies Python & Docker on Host**: Verifies if Python and Docker are installed at the very beginning of the setup script. If Python is missing, the script attempts to install `python3.11` using the system's package manager. If Docker is missing, it automatically attempts to download and install the latest Docker engine via the official installation script.
 2. **Checks Port 80**: Checks if the default port `80` (used by Nginx) is occupied. If another application (like a local Nginx, Apache, or custom server) is using it, the script attempts to stop or terminate that application first.
 3. **Database Selection**: Guides you through choosing between **PostgreSQL** (recommended) or **MySQL**.
-4. **Environment, SMTP & Nginx Configuration**: Automatically populates a `.env` file, creates a corresponding `docker-compose.yml`, and dynamically generates `nginx.conf` tailored to your configuration. Optionally prompts for the Server Domain or IP address (defaults to `localhost`), and SMTP credentials (`EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_PORT`).
+4. **Environment, SMTP & Nginx Configuration**: Automatically populates a `.env` file, creates a corresponding `docker-compose.yml`, and dynamically generates `nginx.conf` tailored to your configuration. Optionally prompts for the Server Domain or IP address (defaults to `localhost`), SMTP credentials (`EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_PORT`), and MQTT broker details (`MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`) used by the `iot-consumer` service.
 5. **Verifies Docker**: Assures the Docker daemon and Docker Compose are installed and running.
 6. **Builds & Launches Containers**: Downloads required base images (Nginx, database) and builds the Django web app container.
 7. **Runs Migrations & Asset Collection**: Automatically executes Django migrations and collects static assets.
@@ -73,6 +73,7 @@ Asseto features an interactive setup wizard script (`setup.sh`) that automates c
    * Select your preferred database (PostgreSQL or MySQL).
    * Input custom database credentials or press `Enter` to use secure defaults.
    * Provide SMTP details optional step (or press `Enter` to skip and configure in `.env` later).
+   * Provide the MQTT broker host and port (defaults to `localhost` and `1883`), or press `Enter` to use the defaults and configure them later in `.env`.
    * Provide a Server Domain or IP address (e.g. `example.com` or `123.45.67.89`) to configure allowed hosts and the Nginx server name, or press `Enter` to default to `localhost`.
    * If prompted, opt to configure your UFW firewall rules to allow incoming HTTP traffic.
    * Enter your account and company details for initial administrator registration (Password entered twice with verification).
@@ -112,6 +113,7 @@ If you prefer to run Asseto directly on your local system without containerizati
    Open the newly created `.env` file and edit it to input:
    * Your database connection details (PostgreSQL/MySQL `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`).
    * Optional SMTP details (`EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_PORT`).
+   * Optional MQTT broker details (`MQTT_BROKER_HOST`, `MQTT_BROKER_PORT`) for the IoT consumer (see below).
    * A secure Django `SECRET_KEY`.
 
 5. Apply the database migrations:
@@ -174,6 +176,33 @@ For Docker deployments, use these standard commands to control the server:
   ```bash
   docker compose up -d
   ```
+
+### IoT Consumer (MQTT)
+The `iot-consumer` service runs the long-lived MQTT consumer that ingests device telemetry, sensor readings, and device heartbeats. It is started automatically by the generated `docker-compose.yml` using:
+
+```bash
+python manage.py run_iot_consumer
+```
+
+The broker connection is configured through the following `.env` variables, which are read by both the `web` and `iot-consumer` services:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `MQTT_BROKER_HOST` | `localhost` | Hostname or IP of the MQTT broker. When the broker runs outside Docker, set this to the host's reachable address. |
+| `MQTT_BROKER_PORT` | `1883` | Port of the MQTT broker. An invalid value falls back to `1883` and logs an error. |
+
+To view consumer logs or restart it:
+
+```bash
+docker compose logs -f iot-consumer
+docker compose restart iot-consumer
+```
+
+For the manual (non-Docker) setup, run the consumer in a separate process after migrations:
+
+```bash
+python manage.py run_iot_consumer
+```
 
 ---
 

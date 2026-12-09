@@ -5,6 +5,7 @@ from uuid import UUID
 import paho.mqtt.client as mqtt
 import redis
 from django.http import Http404
+import redis
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase
 
@@ -14,7 +15,7 @@ from iot.helpers import transform_telemetry_payload
 from iot.models.device_models import Device
 from iot.streaming import DEVICE_HEARTBEAT_TOPIC
 from iot.device_heartbeat_worker import complete_device_pairing
-from iot.utils import device_pairing_cache, device_utils
+from iot.utils import device_pairing_cache, device_utils, telemetry_keys_cache
 from iot.views import iot_device_views
 
 DEVICE_ID = "0123456789abcdef0123456789abcdef"
@@ -154,6 +155,70 @@ class DevicePairingCacheTests(SimpleTestCase):
             device_pairing_cache.UNPAIRED,
         )
         self.assertFalse(is_paired)
+
+
+class TelemetryKeysCacheTests(SimpleTestCase):
+    def test_cached_key_skips_database_check(self):
+        redis_client = Mock()
+        redis_client.sismember.return_value = True
+
+        with (
+            patch.object(
+                telemetry_keys_cache,
+                "_get_redis_client",
+                return_value=redis_client,
+            ),
+            patch.object(telemetry_keys_cache, "_store_in_db") as store_in_db,
+        ):
+            created = telemetry_keys_cache.register_telemetry_key(
+                DEVICE_ID, "temperature"
+            )
+
+        self.assertFalse(created)
+        store_in_db.assert_not_called()
+        redis_client.sadd.assert_not_called()
+
+    def test_new_key_is_stored_in_db_and_redis(self):
+        redis_client = Mock()
+        redis_client.sismember.return_value = False
+
+        with (
+            patch.object(
+                telemetry_keys_cache,
+                "_get_redis_client",
+                return_value=redis_client,
+            ),
+            patch.object(
+                telemetry_keys_cache, "_store_in_db", return_value=(True, True)
+            ) as store_in_db,
+        ):
+            created = telemetry_keys_cache.register_telemetry_key(DEVICE_ID, "humidity")
+
+        self.assertTrue(created)
+        store_in_db.assert_called_once_with(DEVICE_ID, "humidity")
+        redis_client.sadd.assert_called_once_with(
+            f"{telemetry_keys_cache.TELEMETRY_KEYS_KEY_PREFIX}{DEVICE_ID}",
+            "humidity",
+        )
+
+    def test_redis_failure_still_stores_key_in_db(self):
+        redis_client = Mock()
+        redis_client.sismember.side_effect = redis.RedisError("down")
+
+        with (
+            patch.object(
+                telemetry_keys_cache,
+                "_get_redis_client",
+                return_value=redis_client,
+            ),
+            patch.object(
+                telemetry_keys_cache, "_store_in_db", return_value=(True, True)
+            ) as store_in_db,
+        ):
+            created = telemetry_keys_cache.register_telemetry_key(DEVICE_ID, "pressure")
+
+        self.assertTrue(created)
+        store_in_db.assert_called_once_with(DEVICE_ID, "pressure")
 
 
 class PairDeviceViewTests(SimpleTestCase):

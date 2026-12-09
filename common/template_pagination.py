@@ -1,10 +1,8 @@
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
 
-from iot.models.sensor_models import Sensor
 
-
-def create_paginated_objects(request, query_objects: QuerySet[Sensor]):
+def create_paginated_objects(request, query_objects: QuerySet):
     PAGE_SIZE = 10
     ORPHANS = 1
 

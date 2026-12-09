@@ -120,15 +120,25 @@ def start_mqtt():
     if _is_connected:
         return
 
-    # Resolve broker host – default to localhost for safety.
+    # Resolve broker host/port with safe defaults.
     broker_host = os.getenv("MQTT_BROKER_HOST", "localhost")
-    broker_port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
-
+    raw_port = os.getenv("MQTT_BROKER_PORT", "1883")
+    try:
+        broker_port = int(raw_port)
+    except (TypeError, ValueError):
+        logger.error(
+            "[MQTT] Invalid MQTT_BROKER_PORT=%r; falling back to 1883", raw_port
+        )
+        broker_port = 1883
     try:
         _mqtt_client.connect(broker_host, broker_port, keepalive=60)
     except Exception as exc:  # Catch timeout, socket errors, etc.
-        logger.error("[MQTT] Connection failed to %s:%s %s", broker_host, broker_port, exc)
-        logger.warning("[MQTT] Running without broker; MQTT dependent features disabled")
+        logger.error(
+            "[MQTT] Connection failed to %s:%s %s", broker_host, broker_port, exc
+        )
+        logger.warning(
+            "[MQTT] Running without broker; MQTT dependent features disabled"
+        )
         return
 
     _mqtt_client.loop_start()

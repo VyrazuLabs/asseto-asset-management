@@ -20,7 +20,7 @@
       </ol>
     </nav>
     <h1>Threshold & Alarm Management</h1>
-    <p class="page-subtitle">Configure threshold rules and monitor active sensor alarms.</p>
+    <p class="page-subtitle">Configure threshold rules and monitor active telemetry alarms.</p>
   </div>
   <div class="d-flex align-items-center gap-2 mt-1">
     <button type="button" class="btn-register" data-bs-toggle="modal" data-bs-target="#addThresholdModal">
@@ -82,7 +82,7 @@
           <th>#</th>
           <th>Severity</th>
           <th>Alarm Type</th>
-          <th>Sensor</th>
+          <th>Telemetry Key</th>
           <th>Condition</th>
           <th>Value at Trigger</th>
           <th>Status</th>
@@ -101,15 +101,15 @@
             </span>
           </td>
           <td style="font-weight: 600;">{{ alarm.rule.alert_type }}</td>
-          <td>{{ alarm.sensor.name }}</td>
+          <td>{{ alarm.telemetry_key.key_name }}</td>
           <td>
             <span class="condition-badge">
               {% if alarm.rule.operator == "gt" %}&gt;{% elif alarm.rule.operator == "lt" %}&lt;{% elif alarm.rule.operator == "eq" %}={% else %}!={% endif %}
-              {{ alarm.rule.value }} {{ alarm.sensor.unit }}
+              {{ alarm.rule.value }}
             </span>
           </td>
           <td>
-            <span class="triggered-value">{{ alarm.triggered_value }} {{ alarm.sensor.unit }}</span>
+            <span class="triggered-value">{{ alarm.triggered_value }}</span>
           </td>
           <td>
             <span class="status-badge status-{{ alarm.status }}">{{ alarm.status|upper }}</span>
@@ -144,7 +144,7 @@
                   <i class="bi bi-ticket-detailed-fill"></i>
                 </a>
                 {% else %}
-                <a href="{% url 'support:ticket_add' %}?alarm_id={{ alarm.id }}&subject=Alarm:%20{{ alarm.rule.alert_type|urlencode }}&severity={{ alarm.rule.severity }}&asset_id={{ alarm.sensor.device.asset.id }}"
+                <a href="{% url 'support:ticket_add' %}?alarm_id={{ alarm.id }}&subject=Alarm:%20{{ alarm.rule.alert_type|urlencode }}&severity={{ alarm.rule.severity }}&asset_id={{ alarm.telemetry_key.device.asset.id }}"
                    class="sensor-action-btn" title="Create Support Ticket"
                    style="color: #8b5cf6;">
                   <i class="bi bi-ticket-perforated"></i>
@@ -181,7 +181,7 @@
         <tr>
           <th>#</th>
           <th>Device</th>
-          <th>Sensor</th>
+          <th>Telemetry Key</th>
           <th>Alert Type</th>
           <th>Condition</th>
           <th>Threshold Value</th>
@@ -196,18 +196,18 @@
             {{ thresholds_page_obj.start_index|add:forloop.counter0 }}
           </td>
           <td>
-            <span style="font-weight: 600;">{{ threshold.sensor.device.name }}</span>
-            <div style="font-size:0.78rem; color: #6b7280;">{{ threshold.sensor.device.asset.name|default:"-" }}</div>
+            <span style="font-weight: 600;">{{ threshold.telemetry_key.device.name }}</span>
+            <div style="font-size:0.78rem; color: #6b7280;">{{ threshold.telemetry_key.device.asset.name|default:"-" }}</div>
           </td>
-          <td style="font-weight: 600;">{{ threshold.sensor.name }}</td>
+          <td style="font-weight: 600;">{{ threshold.telemetry_key.key_name }}</td>
           <td>{{ threshold.alert_type }}</td>
           <td>
             <span class="condition-badge">
               {% if threshold.operator == "gt" %}&gt;{% elif threshold.operator == "lt" %}&lt;{% elif threshold.operator == "eq" %}={% else %}!={% endif %}
-              {{ threshold.value }} {{ threshold.sensor.unit }}
+              {{ threshold.value }}
             </span>
           </td>
-          <td>{{ threshold.value }} {{ threshold.sensor.unit }}</td>
+          <td>{{ threshold.value }}</td>
           <td>
             <span class="severity-badge severity-{{ threshold.severity }}">
               {{ threshold.severity|upper }}
@@ -277,51 +277,65 @@ function selectSeverity(prefix, value) {
   if (chosen) chosen.classList.add('selected');
 }
 
-// ── Device → Sensor cascade for Add Rule modal ──────────────────────────────
+// ── Device → Telemetry Key cascade for Add Rule modal ───────────────────────
 document.addEventListener('DOMContentLoaded', function () {
   const addDeviceSelect = document.getElementById('id_threshold_device');
-  const addSensorSelect = document.getElementById('id_threshold_sensor');
+  const addTelemetryKeySelect = document.getElementById('id_threshold_telemetry_key');
 
-  if (addDeviceSelect && addSensorSelect) {
+  if (addDeviceSelect && addTelemetryKeySelect) {
+    // Keep telemetry keys disabled until a device has been selected.
+    addTelemetryKeySelect.disabled = !addDeviceSelect.value;
+
     addDeviceSelect.addEventListener('change', function () {
       const deviceId = this.value;
-      addSensorSelect.innerHTML = '<option value="">-- Select Sensor --</option>';
+      addTelemetryKeySelect.innerHTML = '<option value="">-- Select Telemetry Key --</option>';
+      addTelemetryKeySelect.disabled = true;
       if (!deviceId) return;
-      fetch(`/iot/sensors-by-device/${deviceId}/`)
+      fetch(`/iot/telemetry-keys-by-device/${deviceId}/`)
         .then(r => r.json())
         .then(data => {
-          data.sensors.forEach(s => {
+          data.telemetry_keys.forEach(key => {
             const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = `${s.name} (${s.unit})`;
-            addSensorSelect.appendChild(opt);
+            opt.value = key.id;
+            opt.textContent = key.key_name;
+            addTelemetryKeySelect.appendChild(opt);
           });
+          addTelemetryKeySelect.disabled = false;
         })
-        .catch(err => console.error('Sensor fetch error:', err));
+        .catch(err => console.error('Telemetry key fetch error:', err));
     });
   }
 
-  // ── Device → Sensor cascade for Edit Rule modals ────────────────────────
+  // Ensure the telemetry_key select is enabled on submit so its value (or a
+  // required-field error) is actually posted even if the cascade is mid-fetch.
+  const addThresholdForm = document.getElementById('addThresholdForm');
+  if (addThresholdForm && addTelemetryKeySelect) {
+    addThresholdForm.addEventListener('submit', function () {
+      addTelemetryKeySelect.disabled = false;
+    });
+  }
+
+  // ── Device → Telemetry Key cascade for Edit Rule modals ─────────────────
   document.querySelectorAll('.edit-device-select').forEach(function (deviceSelect) {
     const thresholdId = deviceSelect.dataset.thresholdId;
-    const sensorSelect = document.querySelector(`.edit-sensor-select[data-threshold-id="${thresholdId}"]`);
-    if (!sensorSelect) return;
+    const telemetryKeySelect = document.querySelector(`.edit-telemetry-key-select[data-threshold-id="${thresholdId}"]`);
+    if (!telemetryKeySelect) return;
 
     deviceSelect.addEventListener('change', function () {
       const deviceId = this.value;
-      sensorSelect.innerHTML = '<option value="">-- Select Sensor --</option>';
+      telemetryKeySelect.innerHTML = '<option value="">-- Select Telemetry Key --</option>';
       if (!deviceId) return;
-      fetch(`/iot/sensors-by-device/${deviceId}/`)
+      fetch(`/iot/telemetry-keys-by-device/${deviceId}/`)
         .then(r => r.json())
         .then(data => {
-          data.sensors.forEach(s => {
+          data.telemetry_keys.forEach(key => {
             const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = `${s.name} (${s.unit})`;
-            sensorSelect.appendChild(opt);
+            opt.value = key.id;
+            opt.textContent = key.key_name;
+            telemetryKeySelect.appendChild(opt);
           });
         })
-        .catch(err => console.error('Sensor fetch error:', err));
+        .catch(err => console.error('Telemetry key fetch error:', err));
     });
   });
 });

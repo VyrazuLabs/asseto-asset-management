@@ -44,3 +44,22 @@ class DeviceAttachments(TimeStampModel):
     class Meta:
         db_table = "device_attachments"
 
+
+class DeviceTelemetryKeys(TimeStampModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        Organization, on_delete=models.DO_NOTHING, related_name="telemetry_keys"
+    )
+    key_name = models.CharField(max_length=255)
+    device = models.ForeignKey(
+        Device, on_delete=models.CASCADE, related_name="telemetry_keys"
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        db_table = "device_telemetry_keys"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["device", "key_name"], name="unique_device_telemetry_key"
+            )
+        ]

@@ -17,16 +17,16 @@
               <select name="device" class="form-select edit-device-select" data-threshold-id="{{ threshold.id }}" required>
                 <option value="">-- Select Device --</option>
                 {% for device in devices %}
-                  <option value="{{ device.id }}" {% if device.id == threshold.sensor.device.id %}selected{% endif %}>
+                  <option value="{{ device.id }}" {% if device.id == threshold.telemetry_key.device.id %}selected{% endif %}>
                     {{ device.name }} {% if device.asset %}({{ device.asset.name }}){% endif %}
                   </option>
                 {% endfor %}
               </select>
             </div>
             <div class="col-md-6">
-              <label class="form-label">Sensor <span class="text-danger">*</span></label>
-              <select name="sensor" class="form-select edit-sensor-select" data-threshold-id="{{ threshold.id }}" required>
-                <option value="{{ threshold.sensor.id }}" selected>{{ threshold.sensor.name }}</option>
+              <label class="form-label">Telemetry Key <span class="text-danger">*</span></label>
+              <select name="telemetry_key" class="form-select edit-telemetry-key-select" data-threshold-id="{{ threshold.id }}" required>
+                <option value="{{ threshold.telemetry_key.id }}" selected>{{ threshold.telemetry_key.key_name }}</option>
               </select>
             </div>
             <div class="col-md-6">

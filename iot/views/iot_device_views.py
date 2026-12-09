@@ -269,3 +269,16 @@ def search_devices(request, page):
     except Exception:
         return HttpResponse(status=500)
     return render(request, "iot_devices/devices-data.html", context)
+
+
+@login_required()
+def connection_guide(request):
+    return render(
+        request,
+        "iot_devices/connection-guide.html",
+        {
+            "title": "Connection Guide",
+            "sidebar": "iot",
+            "submenu": "connection_guide",
+        },
+    )
