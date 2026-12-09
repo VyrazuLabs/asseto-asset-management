@@ -12,6 +12,16 @@ This project follows [Semantic Versioning](https://semver.org/) and the format i
 
 ---
 
+## [v1.10.0] — 2026-12-09
+
+### Added
+- **Footer Release Version Display (PR #294)** — Added `VERSION` file as the single source of truth for the installed application version (`AssetManagement/settings.py`), exposed it to all templates via the `app_version` context processor (`configurations/context_processors.py`), displayed `v{{ app_version }}` in `templates/commons/footer.html`, and updated `RELEASING.md` with the `VERSION` bump checklist item.
+
+### Security
+- **Python Dependencies Vulnerability Updates** — Upgraded `filelock` from `4.2.1` to `4.4.1` in `requirements.txt` to resolve Dependabot security advisories.
+
+---
+
 ## [v1.9.1] — 2026-11-30
 
 ### Security
