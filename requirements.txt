@@ -112,7 +112,7 @@ pyhanko-certvalidator==0.28.0
 PyJWT==2.13.0
 PyMySQL==1.1.1
 pyOpenSSL==26.4.0
-pyotp==2.9.0
+pyotp==2.9.0python
 pypdf==6.14.2
 PyPDF3==1.0.6
 PySocks==1.7.1

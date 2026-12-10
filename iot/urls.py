@@ -20,6 +20,21 @@ from iot.views.iot_threshold_views import (
     threshold_alarm_management,
     update_threshold_rule,
 )
+from iot.views.iot_dashboard_views import (
+    assets_for_org,
+    dashboard_create,
+    dashboard_delete,
+    dashboard_detail,
+    dashboard_list_sidebar,
+    dashboard_preview,
+    dashboard_rename,
+    devices_for_asset,
+    save_layout,
+    telemetry_keys_for_device,
+    widget_add,
+    widget_delete,
+    widget_update,
+)
 
 app_name = "iot"
 
@@ -61,5 +76,39 @@ urlpatterns = [
     ),
     path("alarms/<int:alarm_id>/ack/", ack_alarm, name="ack_alarm"),
     path("alarms/<int:alarm_id>/resolve/", resolve_alarm, name="resolve_alarm"),
-    path("sensors-by-device/<uuid:device_id>/", sensors_by_device, name="sensors_by_device"),
+    path(
+        "telemetry-keys-by-device/<uuid:device_id>/",
+        telemetry_keys_by_device,
+        name="telemetry_keys_by_device",
+    ),
+    # -------------------------- IoT Dashboards Urls----------------------------#
+    path("dashboards/create/", dashboard_create, name="dashboard_create"),
+    path("dashboards/list/", dashboard_list_sidebar, name="dashboard_list_sidebar"),
+    path("dashboards/ajax/assets/", assets_for_org, name="assets_for_org"),
+    path(
+        "dashboards/ajax/devices/<uuid:uuid>/",
+        devices_for_asset,
+        name="devices_for_asset",
+    ),
+    path(
+        "dashboards/ajax/telemetry-keys/<uuid:uuid>/",
+        telemetry_keys_for_device,
+        name="telemetry_keys_for_device",
+    ),
+    path(
+        "dashboards/widget/<uuid:wid>/update/",
+        widget_update,
+        name="widget_update",
+    ),
+    path(
+        "dashboards/widget/<uuid:wid>/delete/",
+        widget_delete,
+        name="widget_delete",
+    ),
+    path("dashboards/<uuid:id>/widgets/add/", widget_add, name="widget_add"),
+    path("dashboards/<uuid:id>/save-layout/", save_layout, name="save_layout"),
+    path("dashboards/<uuid:id>/rename/", dashboard_rename, name="dashboard_rename"),
+    path("dashboards/<uuid:id>/delete/", dashboard_delete, name="dashboard_delete"),
+    path("dashboards/<uuid:id>/preview/", dashboard_preview, name="dashboard_preview"),
+    path("dashboards/<uuid:id>/", dashboard_detail, name="dashboard_detail"),
 ]

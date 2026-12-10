@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("dashboard", "0029_customfielddefinition_customfieldvalue_and_more"),
-        ("iot", "0004_add_ticket_fk_to_sensor_alarm"),
+        ("iot", "0010_remove_sensor_device_remove_sensor_organization_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -97,9 +97,13 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "sensor",
+                    "telemetry_key",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE, to="iot.sensor"
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="widgets",
+                        to="iot.devicetelemetrykeys",
                     ),
                 ),
             ],

@@ -5,7 +5,7 @@
  * Flow:
  *  1. Click/drag widget type from left panel → adds temp widget to canvas (not yet saved)
  *  2. Click widget on canvas → opens right settings panel
- *  3. Configure sensor, title, color, refresh, size → Apply Changes (updates widget in-memory)
+ *  3. Configure telemetry key, title, color, refresh, size → Apply Changes (updates widget in-memory)
  *  4. Save Layout → bulk saves ALL widgets to the DB
  */
 
@@ -85,15 +85,15 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('cfg-asset').addEventListener('change', function () {
         const assetId = this.value;
         resetSelect('cfg-device', 'Select Device…');
-        resetSelect('cfg-sensor', 'Select Sensor…');
+        resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
         if (assetId) loadDevices(assetId);
     });
 
-    // 11. Cascade: Device → Sensor
+    // 11. Cascade: Device → Telemetry Key
     document.getElementById('cfg-device').addEventListener('change', function () {
         const deviceId = this.value;
-        resetSelect('cfg-sensor', 'Select Sensor…');
-        if (deviceId) loadSensors(deviceId);
+        resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
+        if (deviceId) loadTelemetryKeys(deviceId);
     });
 
     // 12. Refresh slider display
@@ -178,7 +178,7 @@ function addWidgetToCanvas(type) {
     el.dataset.type     = type;
     el.dataset.color    = color;
     el.dataset.title    = title;
-    el.dataset.sensor   = '';
+    el.dataset.telemetryKey = '';
     el.dataset.refresh  = '30';
     el.dataset.unsaved  = 'true';
 
@@ -195,7 +195,7 @@ function buildWidgetHTML(id, type, title, color) {
          data-type="${type}"
          data-color="${color}"
          data-title="${title}"
-         data-sensor=""
+         data-telemetry-key=""
          data-refresh="30"
          data-unsaved="true">
         <div class="grid-stack-item-content widget-card" style="border-top:3px solid ${color}">
@@ -238,7 +238,7 @@ function selectWidget(el) {
     const title   = el.dataset.title   || el.querySelector('.widget-title')?.textContent || '';
     const color   = el.dataset.color   || '#6366f1';
     const refresh = el.dataset.refresh || '30';
-    const sensor  = el.dataset.sensor  || '';
+    const telemetryKey = el.dataset.telemetryKey || '';
 
     document.getElementById('editing-widget-id').value = id;
     document.getElementById('cfg-title').value         = title;
@@ -259,22 +259,22 @@ function selectWidget(el) {
         });
     }
 
-    // Pre-select sensor in dropdowns if already set
+    // Pre-select telemetry key in dropdowns if already set
     const cfgAsset  = document.getElementById('cfg-asset');
     const cfgDevice = document.getElementById('cfg-device');
-    const cfgSensor = document.getElementById('cfg-sensor');
+    const cfgTelemetryKey = document.getElementById('cfg-telemetry-key');
 
     // Reset cascades (they will be re-populated on open)
-    // Sensor may already be set on existing widgets
-    if (sensor && cfgSensor.value !== sensor) {
-        // Try to find sensor option
-        const opt = cfgSensor.querySelector(`option[value="${sensor}"]`);
+    // Telemetry key may already be set on existing widgets
+    if (telemetryKey && cfgTelemetryKey.value !== telemetryKey) {
+        // Try to find telemetry key option
+        const opt = cfgTelemetryKey.querySelector(`option[value="${telemetryKey}"]`);
         if (!opt) {
             // We can't pre-select without knowing asset/device chain easily
             // Just reset; user can re-select if needed
-            cfgSensor.value = '';
+            cfgTelemetryKey.value = '';
         } else {
-            cfgSensor.value = sensor;
+            cfgTelemetryKey.value = telemetryKey;
         }
     }
 
@@ -302,7 +302,7 @@ function applySettings() {
     const title   = document.getElementById('cfg-title').value.trim() || 'Widget';
     const color   = document.querySelector('.db-color-swatch.active')?.dataset.color || '#6366f1';
     const refresh = document.getElementById('cfg-refresh').value;
-    const sensorId = document.getElementById('cfg-sensor').value;
+    const telemetryKeyId = document.getElementById('cfg-telemetry-key').value;
     const colsBtn  = document.querySelector('.db-size-btn.active');
     const cols     = colsBtn ? parseInt(colsBtn.dataset.cols) : null;
 
@@ -310,7 +310,7 @@ function applySettings() {
     selectedWidgetEl.dataset.title   = title;
     selectedWidgetEl.dataset.color   = color;
     selectedWidgetEl.dataset.refresh = refresh;
-    if (sensorId) selectedWidgetEl.dataset.sensor = sensorId;
+    if (telemetryKeyId) selectedWidgetEl.dataset.telemetryKey = telemetryKeyId;
 
     // Update visible title
     const titleEl = selectedWidgetEl.querySelector('.widget-title');
@@ -377,7 +377,7 @@ function saveLayout() {
             id:              el.dataset.widgetId,      // tmp_x or real UUID
             widget_type:     el.dataset.type,
             title:           el.dataset.title   || el.querySelector('.widget-title')?.textContent || 'Widget',
-            sensor:          el.dataset.sensor  || null,
+            telemetry_key:   el.dataset.telemetryKey || null,
             color:           el.dataset.color   || '#6366f1',
             refresh_interval: el.dataset.refresh || '30',
             x: n.x,
@@ -457,7 +457,7 @@ function renameDashboard() {
     });
 }
 
-// ─── Asset / Device / Sensor cascade ─────────────────────────────────────────
+// ─── Asset / Device / Telemetry Key cascade ────────────────────────────────
 function loadAssets() {
     fetch('/iot/dashboards/ajax/assets/')
         .then(r => r.json())
@@ -477,32 +477,13 @@ function loadDevices(assetId) {
         });
 }
 
-function loadSensors(deviceId) {
-    fetch(`/iot/dashboards/ajax/sensors/${deviceId}/`)
+function loadTelemetryKeys(deviceId) {
+    fetch(`/iot/dashboards/ajax/telemetry-keys/${deviceId}/`)
         .then(r => r.json())
         .then(data => {
-            const sel = document.getElementById('cfg-sensor');
-            const currentWidgetType = selectedWidgetEl ? selectedWidgetEl.dataset.type : null;
-            
-            data.sensors.forEach(s => {
-                const compat = s.compatibility || { allowed: [] };
-                const isAllowed = !currentWidgetType || compat.allowed.includes(currentWidgetType);
-                
-                let label = `${s.name} (${s.sensor_type})`;
-                if (!isAllowed) {
-                    label += ' — Incompatible ❌';
-                } else if (compat.best === currentWidgetType) {
-                    label += ' — Best Match ⭐';
-                }
-
-                const opt = new Option(label, s.id);
-                opt.dataset.compat = JSON.stringify(compat);
-                
-                if (!isAllowed) {
-                    opt.disabled = true;
-                }
-                
-                sel.options.add(opt);
+            const sel = document.getElementById('cfg-telemetry-key');
+            data.telemetry_keys.forEach(k => {
+                sel.options.add(new Option(k.key_name, k.id));
             });
             sel.disabled = false;
         });

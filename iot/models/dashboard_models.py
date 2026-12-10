@@ -2,7 +2,7 @@ import uuid
 from django.db import models
 from django.contrib.auth import get_user_model
 from dashboard.models import Organization, SoftDeleteModel, TimeStampModel
-from iot.models.sensor_models import Sensor
+from iot.models.device_models import DeviceTelemetryKeys
 
 User = get_user_model()
 
@@ -31,7 +31,13 @@ class IotWidget(TimeStampModel):
     dashboard = models.ForeignKey(IotDashboard, on_delete=models.CASCADE, related_name="widgets")
     widget_type = models.CharField(max_length=50, choices=WidgetTypeChoice.choices)
     title = models.CharField(max_length=150)
-    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE)
+    telemetry_key = models.ForeignKey(
+        DeviceTelemetryKeys,
+        on_delete=models.CASCADE,
+        related_name="widgets",
+        null=True,
+        blank=True,
+    )
     
     # GridStack positions
     grid_x = models.SmallIntegerField(default=0)
