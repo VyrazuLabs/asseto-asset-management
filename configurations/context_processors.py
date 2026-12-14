@@ -1,5 +1,13 @@
+from django.conf import settings
+
 from .models import LocalizationConfiguration, BrandingImages
 from .translations.utils import get_translations
+
+
+def app_version(request):
+    """Expose the installed app version (from the VERSION file) to all templates."""
+    return {"app_version": settings.APP_VERSION}
+
 
 def translations(request):
     """

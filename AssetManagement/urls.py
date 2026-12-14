@@ -75,6 +75,7 @@ urlpatterns = [
     path("client-portal/", include("client_portal.urls", namespace="client_portal")),
     path("custom-fields/", include("custom_fields.urls", namespace="custom_fields")),
     path("iot/", include("iot.urls", namespace="iot")),
+    path("consumables/", include("consumables.urls", namespace="consumables")),
     # django smart select urls
     path("chaining/", include("smart_selects.urls")),
     # Password Change Views

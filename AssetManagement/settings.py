@@ -46,6 +46,13 @@ elif file_name and file_name.strip().strip("'\""):
 
 LOGIN_REDIRECT_URL = "/"
 
+# Single source of truth for the app version (see VERSION in repo root).
+# Bump this file as part of the release checklist in RELEASING.md.
+try:
+    APP_VERSION = (BASE_DIR / "VERSION").read_text().strip() or "0.0.0"
+except OSError:
+    APP_VERSION = "0.0.0"
+
 DEBUG = True
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
@@ -121,7 +128,8 @@ INSTALLED_APPS = [
     "clients",
     "client_portal",
     "custom_fields",
-    "iot"
+    "iot",
+    "consumables",
 ]
 # FIREBASE_APP = initialize_app()
 ENABLE_TRACEBACK = True
@@ -167,6 +175,7 @@ try:
                     "configurations.context_processors.login_page_logo",
                     "django.template.context_processors.request",
                     "configurations.context_processors.translations",
+                    "configurations.context_processors.app_version",
                 ],
             },
         },
@@ -184,6 +193,7 @@ except Exception:
                     "django.contrib.auth.context_processors.auth",
                     "django.contrib.messages.context_processors.messages",
                     "configurations.context_processors.translations",
+                    "configurations.context_processors.app_version",
                 ],
             },
         },
@@ -267,13 +277,17 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "authentication.User"
 LOGIN_URL = "authentication:login"
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-EMAIL_HOST = os.environ.get("EMAIL_HOST")
-EMAIL_PORT = os.environ.get("EMAIL_PORT")
-EMAIL_USE_TLS = False
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or 1025)
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "False") == "True"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False") == "True"
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@example.com")
 
 # Image Processing
 DJANGORESIZED_DEFAULT_SIZE = [1024, 768]

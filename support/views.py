@@ -1,8 +1,9 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .forms import SupportTicketForm
@@ -11,12 +12,14 @@ from .utils import SupportTicketService
 
 
 @login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def ticket_list(request):
     context = SupportTicketService.list(request)
     return render(request, "support/ticket_list.html", context)
 
 
 @login_required
+@permission_required("support.add_ticket", raise_exception=True)
 def add_ticket(request):
     # ── Severity → Priority mapping ──────────────────────────────────────────
     SEVERITY_PRIORITY_MAP = {"critical": "3", "warning": "2", "info": "1"}
@@ -94,6 +97,7 @@ def add_ticket(request):
 
 
 @login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def ticket_detail(request, id):
     context = SupportTicketService.get_detail_context(request, id)
     ticket = context["ticket"]
@@ -120,6 +124,7 @@ def ticket_detail(request, id):
 
 
 @login_required
+@permission_required("support.edit_ticket", raise_exception=True)
 def update_ticket(request, id):
     ticket = get_object_or_404(
         SupportTicket.undeleted_objects, pk=id, organization=request.user.organization
@@ -149,6 +154,7 @@ def update_ticket(request, id):
 
 
 @login_required
+@permission_required("support.delete_ticket", raise_exception=True)
 def delete_ticket(request, id):
     if request.method == "POST":
         SupportTicketService.delete(request, id)
@@ -157,24 +163,47 @@ def delete_ticket(request, id):
 
 
 @login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def search_tickets(request, page):
     context = SupportTicketService.search(request, page)
     return render(request, "support/tickets-data.html", context)
 
 
 @login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def export_tickets(request):
     return SupportTicketService.export_csv(request)
 
 
 @login_required
+@permission_required("support.delete_ticket", raise_exception=True)
+@require_POST
 def delete_ticket_attachment(request, id):
     ticket_id = SupportTicketService.delete_attachment(request, id)
     messages.success(request, "Attachment deleted successfully.")
-    return redirect("support:ticket_update", id=ticket_id)
+    referer = request.META.get('HTTP_REFERER')
+    if referer and url_has_allowed_host_and_scheme(
+        referer,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(referer)
+    return redirect("support:ticket_detail", id=ticket_id)
 
 
 @login_required
+@permission_required("support.edit_ticket", raise_exception=True)
+@require_POST
+def upload_ticket_attachment(request, id):
+    try:
+        return JsonResponse(SupportTicketService.upload_attachments(request, id))
+    except ValidationError as e:
+        err_msg = e.message if hasattr(e, "message") else ", ".join(e.messages)
+        return JsonResponse({"success": False, "error": err_msg}, status=400)
+
+
+@login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def asset_search(request):
     query = request.GET.get("q", "").strip()
     results = SupportTicketService.search_assets(request.user, query)
@@ -182,6 +211,7 @@ def asset_search(request):
 
 
 @login_required
+@permission_required("support.view_ticket", raise_exception=True)
 def technician_search(request):
     query = request.GET.get("q", "").strip()
     results = SupportTicketService.search_technicians(request.user, query)
@@ -189,6 +219,7 @@ def technician_search(request):
 
 
 @login_required
+@permission_required("support.edit_ticket", raise_exception=True)
 @require_POST
 def update_ticket_status(request, id):
     """Update ticket status from Kanban drag-and-drop."""

@@ -135,6 +135,11 @@
           </div>
 
           <div class="detail-field">
+            <span class="detail-field-label">{{ trans.client }}</span>
+            <span class="detail-field-value">{{ asset.client.name|default:"—" }}</span>
+          </div>
+
+          <div class="detail-field">
             <span class="detail-field-label">{{ trans.purchase_date }}</span>
             <span class="detail-field-value">{{ asset.purchase_date|default:"—" }}</span>
           </div>
@@ -156,7 +161,7 @@
               {% elif defn.field_type == 'url' %}
                 <a href="{{ cf_values|get_cf_value:defn.field_key }}" target="_blank">{{ cf_values|get_cf_value:defn.field_key }}</a>
               {% else %}
-                {{ cf_values|get_cf_value:defn.field_key }}
+                {{ cf_values_formatted|get_cf_value:defn.field_key }}
               {% endif %}
             </span>
           </div>
@@ -335,12 +340,12 @@
           <div class="section-icon"><i class="bi bi-clipboard-check"></i></div>
           <h2>{{ trans.audit_history }}</h2>
         </div>
-        {% if get_audit_history %}
+        {% if audit_data %}
           <a href="{% url 'audit:get_audits_by_id' asset.id %}" class="detail-view-all">{{ trans.view_all_records }}</a>
         {% endif %}
       </div>
       <div class="detail-card-body p-0">
-        {% if get_audit_history %}
+        {% if audit_data %}
         <table class="detail-audit-table">
           <thead>
             <tr>
@@ -352,12 +357,12 @@
             </tr>
           </thead>
           <tbody>
-            {% for audit in get_audit_history %}
+            {% for audit in audit_data %}
             <tr>
               <td class="table-index-cell">{{ forloop.counter|stringformat:"02d" }}</td>
               <td>
-                {% if audit.audit_image %}
-                  <img src="{{ audit.id|audit_image_url }}" class="audit-thumb" alt="Audit proof">
+                {% if audit.audit_image and audit.audit_image.image %}
+                  <img src="{{ audit.audit_image.image.url }}" class="audit-thumb" alt="Audit proof">
                 {% else %}
                   <div class="audit-thumb-empty"><i class="bi bi-image"></i></div>
                 {% endif %}
@@ -827,45 +832,10 @@ $(document).ready(function() {
   var $recordRepairModal = $('#recordRepairModal');
   var $techSelect = $('#id_technician');
 
-  // Initialize Select2 only after modal is shown (hidden elements cause issues)
+  // Select2 itself is initialized globally by static/js/select2-init.js
+  // (with dropdownParent auto-set to the enclosing modal).
   $recordRepairModal.on('shown.bs.modal', function () {
-    if (!$techSelect.data('select2')) {
-      $techSelect.select2({
-        placeholder: "Select Technician",
-        allowClear: true,
-        dropdownParent: $recordRepairModal,
-        width: '100%'
-      });
-    }
     $techSelect.val(null).trigger('change');
-  });
-
-  // Destroy Select2 when modal hides to avoid layout issues
-  $recordRepairModal.on('hidden.bs.modal', function () {
-    if ($techSelect.data('select2')) {
-      $techSelect.select2('destroy');
-    }
-  });
-
-  // Edit modals — Select2 for technician
-  $('[id^=editMaintenanceModal]').on('shown.bs.modal', function () {
-    var $modal = $(this);
-    var $select = $modal.find('.edit-tech-select');
-    if (!$select.data('select2')) {
-      $select.select2({
-        placeholder: "Select Technician",
-        allowClear: true,
-        dropdownParent: $modal,
-        width: '100%'
-      });
-    }
-  });
-
-  $('[id^=editMaintenanceModal]').on('hidden.bs.modal', function () {
-    var $select = $(this).find('.edit-tech-select');
-    if ($select.data('select2')) {
-      $select.select2('destroy');
-    }
   });
 });
 </script>

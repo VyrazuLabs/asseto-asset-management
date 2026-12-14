@@ -16,7 +16,7 @@ from django.core.files.storage import default_storage
 
 
 @login_required
-@permission_required("authentication.add_location")
+@permission_required("upload.view_upload")
 def location_list(request):
     page_object, stats = get_location_upload_list(request)
 
@@ -43,7 +43,7 @@ def search_location_upload(request, page):
 
 
 @login_required
-@permission_required("authentication.add_location")
+@permission_required("upload.view_upload")
 def export_locations_csv(request):
     header_list = [
         "Name",
@@ -66,7 +66,7 @@ def export_locations_csv(request):
 
 
 @login_required
-@permission_required("authentication.add_location")
+@permission_required("upload.view_upload")
 def import_locations_csv(request):
     if request.method == "POST":
         file = request.FILES.get("file")
@@ -109,7 +109,7 @@ def import_locations_csv(request):
 
 
 @login_required
-@permission_required("authentication.add_location")
+@permission_required("upload.view_upload")
 def location_render_to_mapper_modal(request):
     if request.method == "POST":
         file_path = request.session.get("uploaded_csv")
@@ -117,7 +117,7 @@ def location_render_to_mapper_modal(request):
             messages.error(request, "CSV file not found in session.")
             return redirect("upload:location_list")
 
-        df = pd.read_csv(file_path, encoding="utf-8-sig")
+        df = pd.read_csv(file_path, encoding="utf-8-sig").fillna("")
         mapping = {}
         locations_fields = [
             "Name",

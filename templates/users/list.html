@@ -25,10 +25,12 @@
     <p class="page-subtitle">{{ trans.user_manage_subtitle }}</p>
   </div>
   <div class="d-flex align-items-center gap-2 mt-1">
+    {% if perms.recycle_bin.view_recycle_bin %}
     <a href="{% url 'recycle_bin:deleted_users' %}" class="btn-trash" title="{{ trans.recycle_bin }}">
       <i class="bi bi-trash3"></i> {{ trans.trash }}
       {% if deleted_user_count %}<span class="count-badge">{{ deleted_user_count }}</span>{% endif %}
     </a>
+    {% endif %}
     {% if perms.authentication.add_users %}
       <button type="button" class="btn-register"
         hx-get="{% url 'users:add' %}" hx-target="#add-user-modal-content"
@@ -68,8 +70,8 @@
 <div class="filter-card">
   <form id="user-filter-form"
         hx-get="{% url 'users:search' page_object.number %}"
-        hx-target="#search_result"
-        hx-trigger="change, keyup changed delay:400ms from:input">
+        hx-target="#users-list-section"
+        hx-trigger="change">
     <div class="row g-2 align-items-end">
 
       <div class="col">
@@ -77,6 +79,10 @@
         <input name="search_text" type="search"
           autocomplete="off"
           placeholder="{{ trans.search_user_placeholder }}"
+          hx-get="{% url 'users:search' page_object.number %}"
+          hx-trigger="keyup changed delay:400ms, search"
+          hx-target="#users-list-section"
+          hx-include="[name='technician']"
           aria-label="{{ trans.search_user }}">
       </div>
 
@@ -151,6 +157,7 @@
 
 {# ── Table card ───────────────────────────────────────────────────────────── #}
 <div class="table-card">
+  <div id="users-list-section">
   <div class="table-responsive">
     <table class="list-table" id="table1">
       <thead>
@@ -160,8 +167,7 @@
           <th>{{ trans.name_label }}</th>
           <th>{{ trans.email_label }}</th>
           <th>{{ trans.assigned_assets }}</th>
-          <th>{{ trans.designation }}</th>
-          <th>{{ trans.access_level }}</th>
+          <th>{{ trans.assigned_role }}</th>
           <th>{{ trans.last_login }}</th>
           {% if request.user.is_superuser %}
             <th>{{ trans.status_label }}</th>
@@ -221,14 +227,6 @@
           </td>
 
           <td>{{ user.role }}</td>
-
-          <td>
-            {% if user.access_level %}
-              <span class="access-badge access-all">All</span>
-            {% else %}
-              <span class="access-badge access-limited">Only Assigned</span>
-            {% endif %}
-          </td>
 
           <td>
             <span class="login-date">{{ user.last_login|default:"Never" }}</span>
@@ -307,7 +305,8 @@
     </table>
   </div>
 
-  {% include 'commons/list-pagination.html' with item_label="users" %}
+  {% include 'commons/htmx-pagination.html' with search_url="/users/search/" filter_form="#user-filter-form" target="#users-list-section" item_label="users" %}
+  </div>{# /#users-list-section #}
 </div>{# /.table-card #}
 
 {# ── Modals ───────────────────────────────────────────────────────────────── #}

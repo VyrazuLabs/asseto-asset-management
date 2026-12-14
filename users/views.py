@@ -7,7 +7,6 @@ from django.contrib.auth.decorators import (
     permission_required,
     user_passes_test,
 )
-from django.contrib.auth.models import Group
 from django.core.paginator import Paginator
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -21,7 +20,6 @@ from dashboard.models import Address
 from .forms import AddressForm, UserForm, UserUpdateForm
 from .utils import (
     assigned_asset_to_user,
-    create_all_perm_role,
     create_user_notification_type_utils,
     export_users_csv_utils,
     export_users_pdf_utils,
@@ -90,13 +88,11 @@ def manage_access(user):
 @login_required
 @user_passes_test(manage_access)
 def list(request):
-    users_list = (
-        User.undeleted_objects.filter(
-            is_superuser=False, organization=request.user.organization
-        )
-        .exclude(pk=request.user.id)
-        .order_by("-created_at")
-    )
+    # Every org user shows here now, including superusers and the viewer's
+    # own row — previously `is_superuser=False` + self-exclude hid both.
+    users_list = User.undeleted_objects.filter(
+        organization=request.user.organization
+    ).order_by("-created_at")
 
     total_user_count = users_list.count()
     active_user_count = users_list.filter(is_active=True).count()
@@ -166,7 +162,6 @@ def add(request):
     address_form = AddressForm()
 
     if request.method == "POST":
-        create_all_perm_role()
         form = UserForm(
             request.POST, request.FILES, organization=request.user.organization
         )
@@ -174,15 +169,23 @@ def add(request):
 
         if form.is_valid() and address_form.is_valid():
             from custom_fields.utils import validate_cf_values, save_values_for_entity
+
             cf_errors = validate_cf_values(request, "user")
             if cf_errors:
                 from custom_fields.utils import get_definitions_for_module
-                return render(request, "users/add-user-modal.html", {
-                    "form": form,
-                    "address_form": address_form,
-                    "cf_definitions": get_definitions_for_module(request.user.organization, "user"),
-                    "cf_errors": cf_errors,
-                })
+
+                return render(
+                    request,
+                    "users/add-user-modal.html",
+                    {
+                        "form": form,
+                        "address_form": address_form,
+                        "cf_definitions": get_definitions_for_module(
+                            request.user.organization, "user"
+                        ),
+                        "cf_errors": cf_errors,
+                    },
+                )
 
             user = form.save(commit=False)
             enable_login = request.POST.get("toggle_password") == "on"
@@ -199,26 +202,25 @@ def add(request):
             user.address = address
             user.is_active = True
             user.save()
-            is_technician = request.POST.get("is_technician",None)
-            if is_technician=="on":
+            is_technician = request.POST.get("is_technician", None)
+            if is_technician == "on":
                 Technician.objects.create(user=user)
             save_values_for_entity(request, user.id, "user")
             messages.success(request, "User added successfully")
-
-            all_perms, created = Group.objects.get_or_create(name="all_perms")
-
-            if form.instance.access_level:
-                all_perms.user_set.add(form.instance)
-            else:
-                all_perms.user_set.remove(form.instance)
 
             if form.instance.role:
                 form.instance.role.user_set.add(form.instance)
             return HttpResponse("", status=204)
 
     from custom_fields.utils import get_definitions_for_module
+
     cf_definitions = get_definitions_for_module(request.user.organization, "user")
-    context = {"form": form, "address_form": address_form, "cf_definitions": cf_definitions, "cf_errors": []}
+    context = {
+        "form": form,
+        "address_form": address_form,
+        "cf_definitions": cf_definitions,
+        "cf_errors": [],
+    }
 
     return render(request, "users/add-user-modal.html", context)
 
@@ -229,7 +231,6 @@ def add(request):
 @login_required
 @permission_required("authentication.edit_users")
 def update(request, id):
-    create_all_perm_role()
     user = get_object_or_404(
         User.undeleted_objects, pk=id, organization=request.user.organization
     )
@@ -250,26 +251,45 @@ def update(request, id):
 
         if form.is_valid() and address_form.is_valid():
             from custom_fields.utils import validate_cf_values, save_values_for_entity
+
             cf_errors = validate_cf_values(request, "user")
             if cf_errors:
-                from custom_fields.utils import get_definitions_for_module, get_values_for_entity
-                is_technician = Technician.objects.filter(user=user).exists()
-                return render(request, "users/update-user-modal.html", {
-                    "user": user,
-                    "form": form,
-                    "address_form": address_form,
-                    "is_technician": is_technician,
-                    "cf_definitions": get_definitions_for_module(request.user.organization, "user"),
-                    "cf_values": get_values_for_entity(user.id, get_definitions_for_module(request.user.organization, "user")),
-                    "cf_errors": cf_errors,
-                })
+                from custom_fields.utils import (
+                    get_definitions_for_module,
+                    get_values_for_entity,
+                )
 
-            if not form.instance.access_level:
-                form.instance.groups.clear()
-            
+                is_technician = Technician.objects.filter(user=user).exists()
+                return render(
+                    request,
+                    "users/update-user-modal.html",
+                    {
+                        "user": user,
+                        "form": form,
+                        "address_form": address_form,
+                        "is_technician": is_technician,
+                        "cf_definitions": get_definitions_for_module(
+                            request.user.organization, "user"
+                        ),
+                        "cf_values": get_values_for_entity(
+                            user.id,
+                            get_definitions_for_module(
+                                request.user.organization, "user"
+                            ),
+                        ),
+                        "cf_errors": cf_errors,
+                    },
+                )
+
+            # Clear any previously-assigned role's Group membership before
+            # re-adding the (possibly changed) selected role, so switching
+            # a user's role in this form actually moves their permissions
+            # instead of accumulating every role they've ever had.
+            form.instance.groups.clear()
+
             if form.instance.role:
                 form.instance.role.user_set.add(form.instance)
-                
+
             new_email = form.cleaned_data["email"]
             if (old_email) != (new_email):
                 messages.success(
@@ -282,6 +302,14 @@ def update(request, id):
             form.save()
             address_form.save()
 
+            enable_login = request.POST.get("toggle_password") == "on"
+            if enable_login:
+                password1 = form.cleaned_data.get("password1", "")
+                password2 = form.cleaned_data.get("password2", "")
+                if password1 and password1 == password2:
+                    user.set_password(password1)
+                    user.save()
+
             save_values_for_entity(request, user.id, "user")
 
             # Handle technician update dynamically
@@ -291,18 +319,12 @@ def update(request, id):
             else:
                 Technician.objects.filter(user=user).delete()
 
-            all_perms, created = Group.objects.get_or_create(name="all_perms")
-
-            if form.instance.access_level:
-                all_perms.user_set.add(form.instance)
-            else:
-                all_perms.user_set.remove(form.instance)
-
             return HttpResponse(status=204)
 
     is_technician = Technician.objects.filter(user=user).exists()
 
     from custom_fields.utils import get_definitions_for_module, get_values_for_entity
+
     cf_definitions = get_definitions_for_module(request.user.organization, "user")
     cf_values = get_values_for_entity(user.id, cf_definitions)
 
@@ -311,6 +333,7 @@ def update(request, id):
         "form": form,
         "address_form": address_form,
         "is_technician": is_technician,
+        "has_usable_password": user.has_usable_password(),
         "cf_definitions": cf_definitions,
         "cf_values": cf_values,
         "cf_errors": [],

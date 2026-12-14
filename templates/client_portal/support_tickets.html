@@ -73,8 +73,8 @@
                 <i class="bi bi-wrench-adjustable"></i>
             </div>
             <div class="stat-info">
-                <span class="stat-name">Pending Parts</span>
-                <span class="stat-number">{{ pending_parts|stringformat:"02d" }}</span>
+                <span class="stat-name">Open Ticket</span>
+                <span class="stat-number">{{ open_tickets|stringformat:"02d" }}</span>
             </div>
         </div>
         <div class="ticket-stat-card">
@@ -108,7 +108,7 @@
                 </div>
                 <div class="col-auto">
                     <div class="filter-label">Status</div>
-                    <select name="status" class="form-select">
+                    <select name="status" class="form-select" data-no-select2>
                         <option value="">All Statuses</option>
                         {% for val, label in status_choices %}
                         <option value="{{ val }}" {% if request.GET.status == val %}selected{% endif %}>{{ label }}</option>

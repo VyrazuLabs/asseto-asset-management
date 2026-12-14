@@ -1,6 +1,8 @@
+import csv
 import json
 import os
 import random
+import uuid
 from django.http import JsonResponse
 from django.utils import timezone
 from audit.models import Audit, AuditImage
@@ -32,13 +34,13 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Prefetch
 from .models import Asset
 from configurations.models import SlackConfiguration
-from django.http import JsonResponse, HttpResponse
+from django.http import JsonResponse, HttpResponse, StreamingHttpResponse
 from datetime import date, datetime
 from dateutil.relativedelta import relativedelta
 import requests
 from collections import defaultdict
 from django.db import transaction
-from django.db.models import Sum, Count
+from django.db.models import Sum, Count, F, OuterRef, Subquery
 from notifications.utils import notifications_call
 from assets.barcode import generate_barcode
 from .models import AssetSpecification
@@ -63,6 +65,7 @@ from authentication.models import User
 
 PAGE_SIZE = 25
 ORPHANS = 1
+MAX_FILTERED_RESULTS = 500
 
 
 @login_required
@@ -155,15 +158,8 @@ def get_asset_filter_data(request):
         is_active=True, organization=request.user.organization
     )
     asset_ids_in_page = [asset.id for asset in page_object]
-    images_qs = AssetImage.objects.filter(asset_id__in=asset_ids_in_page).order_by(
-        "-uploaded_at"
-    )
-
-    # Map asset ID to its first image
-    asset_images = {}
-    for img in images_qs:
-        if img.asset_id not in asset_images:
-            asset_images[img.asset_id] = img
+    # Newest image per asset, decided in SQL instead of reducing all rows in Python
+    asset_images = first_image_map(asset_ids_in_page)
     return {
         "product_category_list": product_category_list,
         "department_list": department_list,
@@ -186,16 +182,49 @@ def get_asset_filter_data(request):
     }
 
 
+def get_client_filter_q(client_id, organization):
+    """
+    Build a Q filter for client_id scoped to the given organization.
+    Supports matching across same-named clients within the same tenant (for deduped dropdowns)
+    while preventing cross-tenant leakage and avoiding broad exceptions.
+    """
+    if not client_id:
+        return Q()
+
+    try:
+        uuid.UUID(str(client_id))
+    except (ValueError, TypeError, AttributeError):
+        return Q(client__name__icontains=client_id)
+
+    client_obj = Client.undeleted_objects.filter(
+        id=client_id,
+        organization=organization,
+    ).first()
+
+    if client_obj:
+        same_name_client_ids = Client.undeleted_objects.filter(
+            organization=organization,
+            name__iexact=client_obj.name,
+        ).values("id")
+        return Q(client_id__in=same_name_client_ids)
+
+    return Q(client_id=client_id)
+
+
 def filtered_asset(request):
     user_data = request.POST.get("user-data")
-    product = request.POST.get("product")  # gets the id of the product
+    client_data = request.POST.get("client-data")
+    product_data = request.POST.get("product")  # product id posted from products list
+    product_type = request.POST.get("product_type")  # gets the id of the product type
     search_text = (request.GET.get("search_text") or "").strip()
     vendor_id = request.GET.get("vendor")
     status_name = request.GET.get("status")
     department_id = request.GET.get("department")
     location_id = request.GET.get("location")
     category_id = request.GET.get("category")
-    type_id = request.GET.get("type")
+    product_type_id = request.GET.get("product_type")
+    product_id = request.GET.get("product")
+    client_id = request.GET.get("client")
     # org="4fdbba1a0f1e48bf9ae9c1de5a98e0bd"
     filters = Q(
         organization=request.user.organization if request.user.organization else None
@@ -207,28 +236,56 @@ def filtered_asset(request):
             | Q(name__icontains=search_text)
             | Q(serial_no__icontains=search_text)
             | Q(purchase_type__icontains=search_text)
-            | Q(product__name__icontains=search_text)
+            | Q(product__product_type__name__icontains=search_text)
             | Q(vendor__name__icontains=search_text)
             | Q(vendor__gstin_number__icontains=search_text)
             | Q(location__office_name__icontains=search_text)
-            | Q(product__product_type__name__icontains=search_text)
+            | Q(client__name__icontains=search_text)
         )
 
     if vendor_id:
         filters &= Q(vendor_id=vendor_id)
     if status_name:
-        filters &= Q(asset_status__name__icontains=status_name)
+        try:
+            uuid.UUID(str(status_name))
+            filters &= Q(asset_status_id=status_name)
+        except (ValueError, TypeError, AttributeError):
+            filters &= Q(asset_status__name__icontains=status_name)
     if category_id:
         filters &= Q(product__product_sub_category_id=category_id)
-    if type_id:
-        filters &= Q(product__product_type_id=type_id)
+    if product_type_id:
+        filters &= Q(product__product_type_id=product_type_id)
+    if product_id:
+        try:
+            uuid.UUID(str(product_id))
+            filters &= Q(product_id=product_id)
+        except (ValueError, TypeError, AttributeError):
+            pass
+    if client_id:
+        filters &= get_client_filter_q(client_id, request.user.organization)
     if location_id:
         filters &= Q(location_id=location_id)
 
-    assets_qs = Asset.undeleted_objects.filter(filters).order_by("-created_at")
-    # Filter by product based on product type and category
-    if product:
-        assets_qs = assets_qs.filter(product_id=product)
+    is_assigned = request.GET.get("is_assigned")
+    if is_assigned == 'true':
+        filters &= Q(is_assigned=True)
+    elif is_assigned == 'false':
+        filters &= Q(is_assigned=False)
+
+    assets_qs = Asset.undeleted_objects.filter(filters).select_related('location', 'product__product_type', 'vendor', 'client', 'asset_status').order_by("-created_at")
+
+    # Scoped to assets currently assigned to the requesting user unless 
+    # they hold "assets.all_asset" (superusers always pass via Django's
+    # has_perm) — without it, a non-superuser saw every asset in the org
+    # regardless of who it was assigned to. distinct() guards against
+    # duplicate rows from an asset with more than one AssignAsset record
+    # (e.g. reassignment history).
+    if not request.user.has_perm("assets.all_asset"):
+        assets_qs = assets_qs.filter(assignasset__user=request.user).distinct()
+
+    # Filter by product type
+    if product_type:
+        assets_qs = assets_qs.filter(product__product_type_id=product_type)
     if user_data:
         assigned_qs = (
             AssignAsset.objects.filter(user_id=user_data)
@@ -238,6 +295,14 @@ def filtered_asset(request):
         assets_qs = assets_qs.filter(assignasset__user=user_data).prefetch_related(
             Prefetch("assignasset_set", queryset=assigned_qs, to_attr="assignments")
         )
+    if client_data:
+        assets_qs = assets_qs.filter(client_id=client_data)
+    if product_data:
+        try:
+            uuid.UUID(str(product_data))
+            assets_qs = assets_qs.filter(product_id=product_data)
+        except (ValueError, TypeError, AttributeError):
+            pass
     if department_id:
         assigned_qs = AssignAsset.objects.filter(user__department_id=department_id)
         assets_qs = assets_qs.filter(assignasset__user__department_id=department_id)
@@ -245,83 +310,154 @@ def filtered_asset(request):
     return assets_qs
 
 
+def _safe_csv_cell(value):
+    """Prefix cells starting with formula characters to prevent Excel/Sheets injection."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def _csv_rows(qs):
+    """Yield CSV rows with safe cells for formula injection prevention."""
+    class Echo:
+        def write(self, value):
+            return value
+
+    writer = csv.writer(Echo())
+    yield writer.writerow(
+        [
+            _safe_csv_cell("Asset Tag"),
+            _safe_csv_cell("Asset Name"),
+            _safe_csv_cell("Product"),
+            _safe_csv_cell("Product Type"),
+            _safe_csv_cell("Vendor"),
+            _safe_csv_cell("Location"),
+            _safe_csv_cell("Client"),
+            _safe_csv_cell("Status"),
+        ]
+    )
+    for asset in qs.iterator(chunk_size=2000):
+        product = asset.product
+        yield writer.writerow(
+            [
+                _safe_csv_cell(asset.tag),
+                _safe_csv_cell(asset.name),
+                _safe_csv_cell(product.name if product else ""),
+                _safe_csv_cell(product.product_type.name if product and product.product_type else ""),
+                _safe_csv_cell(asset.vendor.name if asset.vendor else ""),
+                _safe_csv_cell(asset.location.office_name if asset.location else ""),
+                _safe_csv_cell(asset.client.name if asset.client else ""),
+                _safe_csv_cell(
+                    "Allocated"
+                    if asset.is_assigned
+                    else (asset.asset_status.name if asset.asset_status else "")
+                ),
+            ]
+        )
+
+
+def export_assets_csv_utils(request):
+    today = date.today()
+    assets_qs = filtered_asset(request).select_related(
+        "product",
+        "product__product_type",
+        "vendor",
+        "location",
+        "client",
+        "asset_status",
+    )
+
+    response = StreamingHttpResponse(_csv_rows(assets_qs), content_type="text/csv")
+    response["Content-Disposition"] = (
+        f'attachment; filename="export-assets-{today}.csv"'
+    )
+    return response
+
+
 def create_asset_list(request, assets_qs):
-    list_of_audits = Audit.objects.select_related("asset").filter(asset__isnull=False)
-    list_of_assigned_audits = [audit.asset_id for audit in list_of_audits]
-    list_of_audited_assets = Asset.objects.filter(id__in=list_of_assigned_audits)
-    asset_conditions_map = defaultdict(list)
-    for audit in list_of_audits:
-        asset_conditions_map[audit.asset_id].append(audit.condition)
     org_filter = Q(organization=None) | Q(organization=request.user.organization)
+    visible_asset_subquery = Asset.undeleted_objects.filter(org_filter).values("id")
+    audits_for_org = (
+        Audit.objects.filter(asset_id__in=visible_asset_subquery)
+        .values("asset_id", "condition")
+    )
+    asset_conditions_map = defaultdict(list)
+    audited_asset_ids = set()
+    for row in audits_for_org:
+        asset_conditions_map[row["asset_id"]].append(row["condition"])
+        audited_asset_ids.add(row["asset_id"])
+
+    list_of_audited_assets = Asset.undeleted_objects.filter(id__in=audited_asset_ids)
     product_category_list = ProductCategory.undeleted_objects.filter(org_filter)
     department_list = Department.undeleted_objects.filter(org_filter)
     location_list = Location.undeleted_objects.filter(org_filter)
     user_list = User.objects.filter(org_filter, is_active=True).order_by("-created_at")
     vendor_list = Vendor.objects.filter(org_filter).order_by("-created_at")
     asset_status_list = AssetStatus.objects.filter(org_filter)
-    product_type_list = ProductType.objects.filter(org_filter).order_by("-created_at")
-    asset_list = Asset.undeleted_objects.filter(org_filter).order_by("-created_at")
+    product_type_list = ProductType.undeleted_objects.filter(org_filter).order_by("-created_at")
+    product_list = Product.undeleted_objects.filter(org_filter).order_by("-created_at")
+    raw_client_list = Client.undeleted_objects.filter(
+        organization=request.user.organization
+    ).order_by("-created_at")
+    seen_client_names = set()
+    client_list = []
+    for c in raw_client_list:
+        clean_name = (c.name or "").strip().lower()
+        if clean_name not in seen_client_names:
+            seen_client_names.add(clean_name)
+            client_list.append(c)
+    asset_list = Asset.undeleted_objects.filter(org_filter).select_related('location', 'product__product_type').order_by("-created_at")
+    if not request.user.has_perm("assets.all_asset"):
+        asset_list = asset_list.filter(assignasset__user=request.user).distinct()
     deleted_asset_count = Asset.deleted_objects.filter(
         organization=request.user.organization
     ).count()
+    paginator = Paginator(assets_qs, PAGE_SIZE, orphans=ORPHANS)
+    page_number = request.GET.get("page")
+    page_object = paginator.get_page(page_number)
+    # Only the rows actually rendered on this page need an assigned-user map or
+    # a thumbnail, so both queries are scoped to these ids — they stay
+    # page-sized instead of loading every assignment in the organisation.
+    asset_ids_in_page = [asset.id for asset in page_object]
+
     get_assigned_asset_list = (
         AssignAsset.objects.select_related("user")
-        .filter(
-            Q(asset__in=asset_list) & Q(asset__organization=None)
-            | Q(asset__organization=request.user.organization)
-        )
+        .filter(asset_id__in=asset_ids_in_page)
         .order_by("-assigned_date")
     )
     asset_user_map = {}
     for assign in get_assigned_asset_list:
         if assign.asset_id not in asset_user_map:
-            asset_user_map[assign.asset_id] = None
-        if assign.user:  # avoid None users
-            asset_user_map[assign.asset_id] = {
-                "full_name": dynamic_display_name(
-                    request, fullname=assign.user.full_name
-                ),
-                "image": assign.user.profile_pic,
-            }
-    paginator = Paginator(asset_list, PAGE_SIZE, orphans=ORPHANS)
-    if assets_qs.exists():
-        paginator = Paginator(assets_qs, PAGE_SIZE, orphans=ORPHANS)
-    page_number = request.GET.get("page")
-    page_object = paginator.get_page(page_number)
+            if assign.user:
+                asset_user_map[assign.asset_id] = {
+                    "full_name": dynamic_display_name(
+                        request, fullname=assign.user.full_name
+                    ),
+                    "image": assign.user.profile_pic,
+                    "assign_id": assign.id,
+                }
+            else:
+                asset_user_map[assign.asset_id] = None
     asset_form = AssetForm(organization=request.user.organization)
     assign_asset_form = AssignedAssetForm(organization=request.user.organization)
     reassign_asset_form = ReassignedAssetForm(organization=request.user.organization)
     active_users = User.objects.filter(
         is_active=True, organization=request.user.organization
     )
-    # Gather the first image per asset in the current page
-    asset_ids_in_page = [asset.id for asset in page_object]
-    images_qs = AssetImage.objects.filter(asset_id__in=asset_ids_in_page).order_by(
-        "-uploaded_at"
+    # Newest image per asset, decided in SQL instead of reducing all rows in Python
+    asset_images = first_image_map(asset_ids_in_page)
+    is_demo = bool(os.environ.get("IS_DEMO"))
+    # Stats for summary cards – scoped like the list. One aggregate pass
+    # replaces the three separate count/aggregate queries that used to run here.
+    stats = asset_list.aggregate(
+        total=Sum("price"),
+        active_count=Count("id"),
+        assigned_count=Count("id", filter=Q(is_assigned=True)),
     )
-    is_demo = os.environ.get("IS_DEMO")
-    if is_demo:
-        is_demo = True
-    else:
-        is_demo = False
-    # Map asset ID to its first image
-    asset_images = {}
-    for img in images_qs:
-        if img.asset_id not in asset_images:
-            asset_images[img.asset_id] = img
-    # Stats for summary cards
-    total_value = (
-        Asset.undeleted_objects.filter(
-            organization=request.user.organization
-        ).aggregate(total=Sum("price"))["total"]
-        or 0
-    )
-    active_count = Asset.undeleted_objects.filter(
-        organization=request.user.organization
-    ).count()
-    assigned_count = Asset.undeleted_objects.filter(
-        organization=request.user.organization, is_assigned=True
-    ).count()
+    total_value = stats["total"] or 0
+    active_count = stats["active_count"]
+    assigned_count = stats["assigned_count"]
 
     context = {
         "product_category_list": product_category_list,
@@ -329,6 +465,9 @@ def create_asset_list(request, assets_qs):
         "location_list": location_list,
         "asset_user_map": asset_user_map,
         "product_type_list": product_type_list,
+        "product_list": product_list,
+        "client_list": client_list,
+        "has_clients": bool(client_list),
         "asset_status_list": asset_status_list,
         "user_list": user_list,
         "vendor_list": vendor_list,
@@ -393,12 +532,6 @@ def assign_asset_in_form(request, form):
     slack_notification(
         request, f"{asset.name}  assigned successfully to user", asset.id, asset.tag
     )
-    notifications_call(
-        user=request.user,
-        entity_type=2,
-        notification_text=f"{asset.name}  assigned successfully to user",
-        notification_title="Asset Assigned",
-    )
 
 
 @transaction.atomic
@@ -431,6 +564,20 @@ def get_asset_images(asset):
     return images
 
 
+def first_image_map(asset_ids):
+    """Map asset.id -> newest AssetImage, decided in SQL (one query)."""
+    asset_ids = list(asset_ids)
+    if not asset_ids:
+        return {}
+    newest = AssetImage.objects.filter(asset_id=OuterRef("asset_id")).order_by(
+        "-uploaded_at"
+    )
+    rows = AssetImage.objects.filter(asset_id__in=asset_ids).annotate(
+        newest_pk=Subquery(newest.values("pk")[:1])
+    ).filter(pk=F("newest_pk"))
+    return {img.asset_id: img for img in rows}
+
+
 def get_linked_devices(asset, organization):
     """Return the IoT devices linked to an asset."""
     if asset is None:
@@ -444,10 +591,20 @@ def get_linked_devices(asset, organization):
 
 
 def details_of_asset(request, id):
-    get_audit_history = Audit.objects.filter(asset_id=id)
-    get_audit_image = get_audit_images(id)
-    asset = Asset.objects.filter(pk=id, organization=request.user.organization).first()
-    assigned_asset = AssignAsset.objects.filter(asset=asset).first()
+    get_audit_history = Audit.objects.filter(asset_id=id).select_related("asset").prefetch_related(
+        Prefetch(
+            "images",
+            queryset=AuditImage.objects.order_by("-uploaded_at"),
+            to_attr="prefetched_images",
+        )
+    )
+    asset = get_object_or_404(
+        Asset.objects
+        .select_related("product__product_type", "vendor", "location", "asset_status", "client", "organization"),
+        pk=id,
+        organization=request.user.organization,
+    )
+    assigned_asset = AssignAsset.objects.select_related("user").filter(asset=asset).first()
     assetSpecifications = AssetSpecification.objects.filter(asset=asset)
     get_asset_img = get_asset_images(asset)
     asset_barcode = generate_barcode(asset.tag)
@@ -489,15 +646,21 @@ def asset_details(
     audit_data = []
     if get_audit_history:
         for audit in get_audit_history:
+            if hasattr(audit, "prefetched_images"):
+                audit_image = audit.prefetched_images[0] if audit.prefetched_images else None
+            else:
+                audit_image = (
+                    AuditImage.objects.filter(audit=audit)
+                    .order_by("-uploaded_at")
+                    .first()
+                )
             data = {
                 "id": audit.id,
                 "asset_name": audit.asset.name,
                 "condition_label": audit.condition_label,
                 "notes": audit.notes,
                 "created_at": audit.created_at,
-                "audit_image": AuditImage.objects.filter(audit=audit)
-                .order_by("-uploaded_at")
-                .first(),
+                "audit_image": audit_image,
             }
             audit_data.append(data)
 
@@ -505,10 +668,6 @@ def asset_details(
         assigned_user = assigned_asset.user.full_name
     else:
         assigned_user = None
-
-    if asset is None:
-        assetSpecifications = AssignAsset.objects.filter(id=id).first()
-        asset = assetSpecifications.asset
 
     img_array = []
 
@@ -521,7 +680,7 @@ def asset_details(
     else:
         eol_date = None
     arr_size = len(img_array)
-    history_list = asset.history.all()
+    history_list = asset.history.all().order_by("-history_date", "-history_id")
     paginator = Paginator(history_list, 5, orphans=1)
     page_number = request.GET.get("page")
     page_object = paginator.get_page(page_number)
@@ -533,11 +692,7 @@ def asset_details(
     obj = get_currency_and_datetime_format(organization)
     get_currency = obj["currency"]
     get_date_format = obj["date_format"]
-    is_demo = True
-    if is_demo:
-        is_demo = True
-    else:
-        is_demo = False
+    is_demo = bool(os.environ.get("IS_DEMO"))
     if get_date_format:
         asset.warranty_expiry_date = (
             format_datetime(x=asset.warranty_expiry_date, output_format=get_date_format)
@@ -589,47 +744,56 @@ def asset_details(
 
     maintenance_history_entries = []
     if maintenance_records:
-        for record in maintenance_records:
-            maintenance_history_entries.append(
-                {
-                    "type": "created",
-                    "timestamp": record.created_at,
-                    "user_id": record.created_by,
-                    "details": maintenance_type_labels.get(
-                        record.maintenance_type, record.maintenance_type
-                    ),
-                }
-            )
-            if record.updated_by:
-                try:
-                    history = list(record.history.all().order_by("history_date"))
-                    prev = None
-                    for h in history:
-                        if h.history_type == "~" and prev:
-                            changes = []
-                            if h.technician != prev.technician:
-                                changes.append("Technician")
-                            if h.status != prev.status:
-                                changes.append("Status")
-                            if changes:
-                                maintenance_history_entries.append(
-                                    {
-                                        "type": "updated",
-                                        "timestamp": h.history_date,
-                                        "user_id": h.updated_by,
-                                        "details": ", ".join(changes),
-                                    }
-                                )
-                        prev = h
-                except Exception:
-                    maintenance_history_entries.append(
-                        {
-                            "type": "updated",
-                            "timestamp": record.updated_at,
-                            "user_id": record.updated_by,
-                            "details": "Maintenance",
-                        }
-                    )
+        records = list(maintenance_records)
+
+        # Load every record's audit trail in ONE query instead of one query per
+        # record (the historical rows are keyed by the original `id`).
+        history_map = None
+        records_with_trail = [r for r in records if r.updated_by]
+        if records_with_trail:
+            try:
+                trail_model = MaintenanceRecord.history.model
+                history_map = defaultdict(list)
+                for h in trail_model.objects.filter(
+                    id__in=[r.id for r in records_with_trail]
+                ).order_by("history_date", "history_id"):
+                    history_map[h.id].append(h)
+            except Exception:
+                history_map = None
+
+        for record in records:
+            maintenance_history_entries.append({
+                'type': 'created',
+                'timestamp': record.created_at,
+                'user_id': record.created_by,
+                'details': maintenance_type_labels.get(record.maintenance_type, record.maintenance_type),
+            })
+            if not record.updated_by:
+                continue
+            if history_map is None:
+                maintenance_history_entries.append({
+                    'type': 'updated',
+                    'timestamp': record.updated_at,
+                    'user_id': record.updated_by,
+                    'details': 'Maintenance',
+                })
+                continue
+            prev = None
+            for h in history_map.get(record.id, ()):
+                if h.history_type == '~' and prev:
+                    changes = []
+                    if h.technician != prev.technician:
+                        changes.append('Technician')
+                    if h.status != prev.status:
+                        changes.append('Status')
+                    if changes:
+                        maintenance_history_entries.append({
+                            'type': 'updated',
+                            'timestamp': h.history_date,
+                            'user_id': h.updated_by,
+                            'details': ', '.join(changes),
+                        })
+                prev = h
 
     context = {
         "title": "Asset Details",
@@ -681,12 +845,21 @@ def add_asset(request, form):
 
 
 def search_asset(request):
-    list_of_audits = Audit.objects.select_related("asset").filter(asset__isnull=False)
-    list_of_assigned_audits = [audit.asset_id for audit in list_of_audits]
-    list_of_audited_assets = Asset.objects.filter(id__in=list_of_assigned_audits)
+    org_filter = Q(organization=None) | Q(organization=request.user.organization)
+    visible_asset_ids = list(
+        Asset.undeleted_objects.filter(org_filter).values_list("id", flat=True)
+    )
+    audits_for_org = (
+        Audit.objects.filter(asset_id__in=visible_asset_ids)
+        .values("asset_id", "condition")
+    )
     asset_conditions_map = defaultdict(list)
-    for audit in list_of_audits:
-        asset_conditions_map[audit.asset_id].append(audit.condition)
+    audited_asset_ids = set()
+    for row in audits_for_org:
+        asset_conditions_map[row["asset_id"]].append(row["condition"])
+        audited_asset_ids.add(row["asset_id"])
+
+    list_of_audited_assets = Asset.undeleted_objects.filter(id__in=audited_asset_ids)
     context = search_with_filters(request, list_of_audited_assets, asset_conditions_map)
     return context
 
@@ -694,11 +867,15 @@ def search_asset(request):
 def search_with_filters(request, list_of_audited_assets, asset_conditions_map):
     search_text = (request.GET.get("search_text") or "").strip()
     vendor_id = request.GET.get("vendor")
-    status_id = request.GET.get("status")
+    status_value = request.GET.get("status")
     user_id = request.GET.get("user")
     department_id = request.GET.get("department")
     product_category_id = request.GET.get("category")
-    product_type_id = request.GET.get("type")
+    product_type_id = request.GET.get("product_type")
+    product_id = request.GET.get("product")
+    client_id = request.GET.get("client")
+    location_id = request.GET.get("location")
+    is_assigned = request.GET.get("is_assigned")
 
     # Start query
     q = Q(organization=request.user.organization)
@@ -709,37 +886,49 @@ def search_with_filters(request, list_of_audited_assets, asset_conditions_map):
             Q(name__icontains=search_text)
             | Q(serial_no__icontains=search_text)
             | Q(purchase_type__icontains=search_text)
-            | Q(product__name__icontains=search_text)
+            | Q(product__product_type__name__icontains=search_text)
             | Q(vendor__name__icontains=search_text)
             | Q(vendor__gstin_number__icontains=search_text)
             | Q(location__office_name__icontains=search_text)
-            | Q(product__product_type__name__icontains=search_text)
+            | Q(client__name__icontains=search_text)
             | Q(tag__icontains=search_text)
         )
 
     if vendor_id:
         q &= Q(vendor_id=vendor_id)
 
-    if status_id:
-        q &= Q(asset_status_id=status_id)
+    if status_value:
+        try:
+            uuid.UUID(str(status_value))
+            q &= Q(asset_status_id=status_value)
+        except ValueError:
+            q &= Q(asset_status__name__iexact=status_value)
 
     if product_category_id:
-        q &= Q(product__product_category__id=product_category_id)
+        q &= Q(product__product_sub_category_id=product_category_id)
 
     if product_type_id:
         q &= Q(product__product_type_id=product_type_id)
 
-    page_object = list(Asset.undeleted_objects.filter(q).order_by("-created_at")[:10])
+    if product_id:
+        try:
+            uuid.UUID(str(product_id))
+            q &= Q(product_id=product_id)
+        except (ValueError, TypeError, AttributeError):
+            pass
 
-    asset_ids = [obj.id for obj in page_object]
-    image_object = AssetImage.objects.filter(
-        asset__organization=request.user.organization, asset_id__in=asset_ids
-    ).order_by("-uploaded_at")
+    if client_id:
+        q &= get_client_filter_q(client_id, request.user.organization)
+    if location_id:
+        q &= Q(location_id=location_id)
+    if is_assigned == "true":
+        q &= Q(is_assigned=True)
+    elif is_assigned == "false":
+        q &= Q(is_assigned=False)
 
-    asset_images = {}
-    for img in image_object:
-        if img.asset_id not in asset_images:
-            asset_images[img.asset_id] = img
+    # Scope to assigned assets unless user has all_asset
+    if not request.user.has_perm("assets.all_asset"):
+        q &= Q(assignasset__user=request.user)
 
     if user_id:
         assigned_qs = (
@@ -747,20 +936,38 @@ def search_with_filters(request, list_of_audited_assets, asset_conditions_map):
             .select_related("user")
             .order_by("-assigned_date")
         )
-        page_object = (
+        search_qs = (
             Asset.undeleted_objects.filter(q, assignasset__user_id=user_id)
+            .select_related('location', 'product__product_type', 'vendor', 'client', 'asset_status')
             .prefetch_related(
                 Prefetch("assignasset_set", queryset=assigned_qs, to_attr="assignments")
             )
-            .order_by("-created_at")[:10]
+            .order_by("-created_at")
         )
     elif department_id:
-        assigned_qs = AssignAsset.objects.filter(user__department_id=department_id)
-        page_object = Asset.undeleted_objects.filter(
+        search_qs = Asset.undeleted_objects.filter(
             q, assignasset__user__department_id=department_id
-        ).order_by("-created_at")[:10]
+        ).select_related('location', 'product__product_type', 'vendor', 'client', 'asset_status').order_by("-created_at")
     else:
-        page_object = Asset.undeleted_objects.filter(q).order_by("-created_at")[:10]
+        search_qs = Asset.undeleted_objects.filter(q).select_related('location', 'product__product_type', 'vendor', 'client', 'asset_status').order_by("-created_at")
+
+    # If any search/filter is active, skip the small per-page cap so matches
+    # aren't hidden behind pages, but still bound the result set — an
+    # unfiltered browse view uses regular pagination below.
+    any_filter_active = any([
+        search_text, vendor_id, status_value, user_id, department_id,
+        product_category_id, product_type_id, product_id, client_id, location_id,
+        is_assigned,
+    ])
+
+    if any_filter_active:
+        search_qs = search_qs.distinct()
+    paginator = Paginator(search_qs, PAGE_SIZE, orphans=ORPHANS)
+    page_number = request.GET.get("page")
+    page_object = paginator.get_page(page_number)
+
+    asset_ids = [asset.id for asset in page_object]
+    asset_images = first_image_map(asset_ids)
     asset_user_map = {}
     get_assigned_asset_list = (
         AssignAsset.objects.select_related("user")
@@ -776,18 +983,23 @@ def search_with_filters(request, list_of_audited_assets, asset_conditions_map):
                     request, fullname=assign.user.full_name
                 ),
                 "image": assign.user.profile_pic,
+                "assign_id": assign.id,
             }
 
+    has_clients = Client.undeleted_objects.filter(
+        organization=request.user.organization
+    ).exists()
     context = {
         "page_object": page_object,
         "asset_user_map": asset_user_map,
         "asset_images": asset_images,
         "list_of_audited_assets": list_of_audited_assets,
         "asset_conditions_map": asset_conditions_map,
+        "has_clients": has_clients,
+        "asset_form": AssetForm(organization=request.user.organization),
+        "is_demo": bool(os.environ.get("IS_DEMO")),
     }
     return context
-
-    pass
 
 
 def autogenerated_tag(request, form):
@@ -803,25 +1015,15 @@ def autogenerated_tag(request, form):
 
 
 def create_char_data(data):
-    assigned = 0
-    unassigned = 0
-    for asset in data:
-        if asset.is_assigned:
-            assigned += 1
-        else:
-            unassigned += 1
-    if data is None:
-        chart_data = [
-            ["Status", "Assets"],
-            ["Assigned", 0],
-            ["Unassigned", 0],
-        ]
-    chart_data = [
+    if not data:
+        return [["Status", "Assets"], ["Assigned", 0], ["Unassigned", 0]]
+    assigned = sum(1 for asset in data if asset.is_assigned)
+    unassigned = sum(1 for asset in data if not asset.is_assigned)
+    return [
         ["Status", "Assets"],
         ["Assigned", assigned],
         ["Unassigned", unassigned],
     ]
-    return chart_data
 
 
 def delete_asset_images(request, asset):
@@ -867,12 +1069,6 @@ def save_new_images(request, asset):
 #         return HttpResponse("Notification sent!", status=200)
 #     else:
 #         return HttpResponse("Failed to send notification", status=500)
-
-
-def redirect_from_slack_url(request, obj_id):
-    endpoint = f"/assets/details/{obj_id}"
-    url = request.build_absolute_uri(endpoint)
-    return url
 
 
 def set_slack_webhook(organization, admin, url):
@@ -1052,10 +1248,16 @@ def get_asset_status_list_utils(request, page_number=None):
         Q(organization=None) | Q(organization=request.user.organization)
     )
 
-    # STATS
-    total_statuses = base_query.count()
-    active_statuses = base_query.filter(status=True).count()
-    inactive_statuses = base_query.filter(status=False).count()
+    # STATS — single scan for total/active/inactive (deleted uses another queryset)
+    status_counts = base_query.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(status=True)),
+        inactive=Count("id", filter=Q(status=False)),
+    )
+    total_statuses = status_counts["total"]
+    active_statuses = status_counts["active"]
+    inactive_statuses = status_counts["inactive"]
+
     deleted_statuses_count = AssetStatus.deleted_objects.filter(
         Q(organization=None, can_modify=True)
         | Q(organization=request.user.organization, can_modify=True)

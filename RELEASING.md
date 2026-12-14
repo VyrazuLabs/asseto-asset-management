@@ -65,6 +65,7 @@ Complete **every item** before tagging a release.
 - [ ] `README.md` is accurate and reflects any new features or changed setup steps
 - [ ] `SECURITY.md` supported versions table updated if the MAJOR or MINOR version changes
 - [ ] `CHANGELOG.md` entry written for this release (see format below)
+- [ ] `VERSION` file bumped to match this release (e.g. `1.3.0`) — it powers the version shown in the app footer
 
 ---
 

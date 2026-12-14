@@ -1,7 +1,6 @@
-from django.contrib.auth.models import Permission, Group
 from authentication.models import User
-from django.contrib.contenttypes.models import ContentType
 from assets.models import AssetImage, AssignAsset
+from collections import Counter
 from django.core.paginator import Paginator
 from configurations.utils import dynamic_display_name
 from authentication.models import User, UserTotp
@@ -18,81 +17,15 @@ from license.models import AssignLicense
 PAGE_SIZE = 10
 ORPHANS = 1
 
-PERMISSION_LIST = [
-    # products
-    "view_product",
-    "delete_product",
-    "edit_product",
-    "add_product",
-    # clients
-    "view_client",
-    "delete_client",
-    "edit_client",
-    "add_client",
-    # users
-    "view_users",
-    "delete_users",
-    "edit_users",
-    "add_users",
-    # vendors
-    "edit_vendor",
-    "add_vendor",
-    "view_vendor",
-    "delete_vendor",
-    # assets
-    "edit_asset",
-    "view_asset",
-    "delete_asset",
-    "add_asset",
-    # assign assets
-    "delete_assign_asset",
-    "reassign_assign_asset",
-    "add_assign_asset",
-    # gate pass
-    "view_gate_pass",
-    "add_gate_pass",
-    # departments
-    "edit_department",
-    "add_department",
-    "delete_department",
-    # locations
-    "add_location",
-    "edit_location",
-    "delete_location",
-    "view_location",
-    # product categories
-    "delete_product_category",
-    "edit_product_category",
-    "add_product_category",
-    # product types
-    "delete_product_type",
-    "edit_product_type",
-    "add_product_type",
-    # branding
-    "view_branding",
-    "add_branding" "edit_branding",
-    "delete_branding",
-    # localization
-    "view_localization",
-    "add_localization",
-    "delete_localization",
-    "edit_localization",
-    # tag_configuration
-    "view_tag_configuration",
-    "add_tag_configuration",
-    "edit_tag_configuration",
-    "delete_tag_configuration",
-    # upload
-    "view_upload",
-    "add_upload",
-]
-
-
 def get_user_detail_utils(request, id):
     user = get_object_or_404(
         User.undeleted_objects, pk=id, organization=request.user.organization
     )
-    assigned_assets = AssignAsset.objects.filter(user=user)
+    assigned_assets = (
+        AssignAsset.objects.filter(user=user)
+        .select_related("asset")
+        .prefetch_related("asset__images")
+    )
     # Filter history specifically for this user
     history_list = user.history.all().order_by("-history_date")
     history_paginator = Paginator(history_list, 5, orphans=1)
@@ -131,13 +64,9 @@ def get_user_detail_utils(request, id):
 def export_users_pdf_utils(request):
     today = date.today()
 
-    users = (
-        User.undeleted_objects.filter(
-            organization=request.user.organization, is_superuser=False
-        )
-        .exclude(pk=request.user.id)
-        .order_by("-created_at")
-    )
+    users = User.undeleted_objects.filter(
+        organization=request.user.organization
+    ).order_by("-created_at")
     context = {"users": users}
     pdf = render_to_pdf("users/users-pdf.html", context_dict=context)
     response = HttpResponse(pdf, content_type="application/pdf")
@@ -162,10 +91,7 @@ def export_users_csv_utils(request):
         "Office",
     ]
     user_list = (
-        User.undeleted_objects.filter(
-            organization=request.user.organization, is_superuser=False
-        )
-        .exclude(pk=request.user.id)
+        User.undeleted_objects.filter(organization=request.user.organization)
         .order_by("-created_at")
         .values_list(
             "full_name",
@@ -191,42 +117,33 @@ def search_user_utils(request, page):
     search_text = (request.GET.get("search_text") or "").strip()
     technician_filter = request.GET.get("technician", "").strip()  # "1", "0", or ""
 
-    base_qs = (
-        User.undeleted_objects.filter(
-            organization=request.user.organization,
-            is_superuser=False,
-        )
-        .exclude(pk=request.user.id)
-    )
+    base_qs = User.undeleted_objects.filter(organization=request.user.organization)
     if technician_filter == "1":
         base_qs = base_qs.filter(technician__isnull=False)
     elif technician_filter == "0":
         base_qs = base_qs.filter(technician__isnull=True)
 
     if search_text:
-        users_list = (
-            base_qs.filter(
-                Q(username__icontains=search_text)
-                | Q(full_name__icontains=search_text)
-                | Q(phone__icontains=search_text)
-                | Q(employee_id__icontains=search_text)
-                | Q(department__name__icontains=search_text)
-                | Q(role__related_name__icontains=search_text)
-                | Q(location__office_name__icontains=search_text)
-                | Q(address__address_line_one__icontains=search_text)
-                | Q(address__address_line_two__icontains=search_text)
-                | Q(address__country__icontains=search_text)
-                | Q(address__state__icontains=search_text)
-                | Q(address__pin_code__icontains=search_text)
-                | Q(address__city__icontains=search_text)
-            )
-            .order_by("-created_at")[:10]
+        users_list = base_qs.filter(
+            Q(username__icontains=search_text)
+            | Q(full_name__icontains=search_text)
+            | Q(phone__icontains=search_text)
+            | Q(employee_id__icontains=search_text)
+            | Q(department__name__icontains=search_text)
+            | Q(role__related_name__icontains=search_text)
+            | Q(location__office_name__icontains=search_text)
+            | Q(address__address_line_one__icontains=search_text)
+            | Q(address__address_line_two__icontains=search_text)
+            | Q(address__country__icontains=search_text)
+            | Q(address__state__icontains=search_text)
+            | Q(address__pin_code__icontains=search_text)
+            | Q(address__city__icontains=search_text)
         )
-        page_object = users_list
     else:
-        users_list = base_qs.order_by("-created_at")
-        paginator = Paginator(users_list, PAGE_SIZE, orphans=ORPHANS)
-        page_object = paginator.get_page(page)
+        users_list = base_qs
+    users_list = users_list.order_by("-created_at")
+    paginator = Paginator(users_list, PAGE_SIZE, orphans=ORPHANS)
+    page_object = paginator.get_page(page)
 
     user_ids = [u.id for u in page_object]
 
@@ -280,24 +197,6 @@ def toggle_two_factor_auth_utils(request):
     get_totp.save()
 
 
-def create_all_perm_role():
-
-    all_perms, created = Group.objects.get_or_create(name="all_perms")
-    all_perms.permissions.clear()
-    content_type = ContentType.objects.get_for_model(User)
-
-    for cname in PERMISSION_LIST:
-        temp_name = cname.split("_")
-        name = ""
-        for ele in temp_name:
-            name += ele + " "
-
-        permission, created = Permission.objects.get_or_create(
-            codename=cname, name=f"Can {name}", content_type=content_type
-        )
-        all_perms.permissions.add(permission)
-
-
 def make_fields_optional(form, fields=None):
     """
     Mark specified fields as not required.
@@ -340,14 +239,24 @@ def get_all_assigned_license(request, assigned_licenses):
 
 def user_data(request, user_list):
     current_host = request.get_host()
+    # Join department/location/role once instead of loading them per user, and
+    # count assignments with a single grouped query instead of one COUNT per user.
+    if hasattr(user_list, "select_related"):
+        user_list = user_list.select_related("department", "location", "role")
+    users = list(user_list)
+    asset_counts = Counter(
+        AssignAsset.objects.filter(user_id__in=[u.id for u in users]).values_list(
+            "user_id", flat=True
+        )
+    )
     user_data_list = []
-    for user in user_list:
+    for user in users:
         user_data_list.append(
             {
                 "id": user.id,
-                "department_id": user.department.id if user.department else None,
-                "location_id": user.location.id if user.location else None,
-                "role_id": str(user.role.id) if user.role else None,
+                "department_id": user.department_id if user.department_id else None,
+                "location_id": user.location_id if user.location_id else None,
+                "role_id": str(user.role_id) if user.role_id else None,
                 "full_name": (
                     dynamic_display_name(request, fullname=user.full_name)
                     if user.full_name
@@ -362,7 +271,7 @@ def user_data(request, user_list):
                     if user.profile_pic
                     else None
                 ),
-                "asset_count": AssignAsset.objects.filter(user=user.id).count(),
+                "asset_count": asset_counts.get(user.id, 0),
                 "department": user.department.name if user.department else None,
                 "location": user.location.office_name if user.location else None,
             }

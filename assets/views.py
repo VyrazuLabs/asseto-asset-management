@@ -45,6 +45,7 @@ from .utils import (
     get_audit_images,
     delete_assign_asset,
     search_asset,
+    export_assets_csv_utils,
     add_asset,
     assign_asset_in_form,
     details_of_asset,
@@ -70,10 +71,10 @@ def check_admin(user):
 
 def manage_access_for_assets(user):
     permissions_list = [
-        "authentication.edit_asset",
-        "authentication.view_asset",
-        "authentication.delete_asset",
-        "authentication.add_asset",
+        "assets.edit_asset",
+        "assets.view_asset",
+        "assets.delete_asset",
+        "assets.add_asset",
     ]
 
     for permission in permissions_list:
@@ -85,9 +86,9 @@ def manage_access_for_assets(user):
 
 def manage_access_for_assign_assets(user):
     permissions_list = [
-        "authentication.reassign_assign_asset",
-        "authentication.add_assign_asset",
-        "authentication.delete_assign_asset",
+        "assets.reassign_assign_asset",
+        "assets.add_assign_asset",
+        "assets.delete_assign_asset",
     ]
 
     for permission in permissions_list:
@@ -97,8 +98,8 @@ def manage_access_for_assign_assets(user):
     return False
 
 
-# @login_required
-# @user_passes_test(manage_access_for_assets)
+@login_required
+@user_passes_test(manage_access_for_assets)
 def listed(request):
     assets_qs = filtered_asset(request)
     context = create_asset_list(request, assets_qs)
@@ -106,14 +107,20 @@ def listed(request):
 
 
 @login_required
-@permission_required("authentication.view_asset")
+@user_passes_test(manage_access_for_assets)
+def export_assets_csv(request):
+    return export_assets_csv_utils(request)
+
+
+@login_required
+@permission_required("assets.view_asset")
 def details(request, id):
     context = details_of_asset(request, id)
     return render(request, "assets/detail.html", context=context)
 
 
 @login_required
-@permission_required("authentication.add_asset")
+@permission_required("assets.add_asset")
 def add(request):
     image_form = AssetImageForm()
     if request.method == "POST":
@@ -140,7 +147,7 @@ def add(request):
 
 
 @login_required
-@permission_required("authentication.delete_asset")
+@permission_required("assets.delete_asset")
 def delete(request, id):
     if request.method == "POST":
         asset = get_object_or_404(Asset.undeleted_objects, pk=id)
@@ -160,44 +167,15 @@ def delete(request, id):
 
 @login_required
 def search(request, page):
+    request.GET = request.GET.copy()
+    request.GET["page"] = page
     context = search_asset(request)
     return render(request, "assets/assets-data.html", context=context)
 
 
-@login_required
-@user_passes_test(manage_access_for_assign_assets)
-def assigned_list(request):
-    assign_asset_list = (
-        AssignAsset.objects.select_related(
-            "asset",
-            "asset__vendor",
-            "asset__product",
-            "asset__location",
-            "asset__asset_status",
-            "user",
-            "user__department",
-        )
-        .filter(
-            asset__is_assigned=True,
-            asset__organization=request.user.organization or None,
-        )
-        .order_by("-asset__created_at")
-    )
-    paginator = Paginator(assign_asset_list, PAGE_SIZE, orphans=ORPHANS)
-    page_number = request.GET.get("page")
-    page_object = paginator.get_page(page_number)
-
-    context = {
-        "sidebar": "assets",
-        "submenu": "assigned-assets",
-        "page_object": page_object,
-        "title": "Assigned Assets",
-    }
-
-    return render(request, "assets/assigned-list.html", context=context)
 
 @login_required
-@permission_required("authentication.add_assign_asset")
+@permission_required("assets.add_assign_asset")
 def assign_asset(request):
     if request.method == "POST":
         form = AssignedAssetForm(
@@ -223,7 +201,7 @@ def assign_asset(request):
 
 
 @login_required
-@permission_required("authentication.reassign_assign_asset")
+@permission_required("assets.reassign_assign_asset")
 def reassign_asset(request, id):
     assignAsset = get_object_or_404(
         AssignAsset, pk=id, asset__organization=request.user.organization
@@ -238,12 +216,13 @@ def reassign_asset(request, id):
             form.save()
             messages.success(request, "Asset re-assigned successfully")
             return HttpResponse(status=204)
-    context = {"form": form}
+    asset = assignAsset.asset
+    context = {"form": form, "asset": asset}
     return render(request, "assets/reassign-asset-modal.html", context=context)
 
 
 @login_required
-@permission_required("authentication.delete_assign_asset")
+@permission_required("assets.delete_assign_asset")
 def delete_assign(request, id):
     if request.method == "POST":
         delete_assign_asset(request, id)
@@ -271,14 +250,16 @@ def change_status(request, id):
 
 
 @login_required
+@permission_required("assets.delete_assign_asset")
 def delete_assign_asset_list(request, id):
     if request.method == "POST":
         unassign_asset_from_list(id, request.user.organization)
+        messages.success(request, "Asset unassigned successfully.")
     return redirect("assets:list")
 
 
 @login_required
-@permission_required("authentication.edit_asset")
+@permission_required("assets.edit_asset")
 def update_in_detail(request, id):
     asset = get_object_or_404(Asset, pk=id, organization=request.user.organization)
     org = request.user.organization
@@ -387,6 +368,7 @@ def assign_assets(request, id):
 
 
 @login_required
+@permission_required("assets.add_assign_asset")
 @transaction.atomic
 def assign_asset_in_asset_list(request, id):
     asset = get_object_or_404(Asset, pk=id, organization=request.user.organization)
@@ -423,42 +405,6 @@ def assign_asset_in_asset_list(request, id):
     context = {"form": form, "asset": asset, "asset_image": asset_image}
     return render(request, "assets/assign-asset-modal-in-list.html", context=context)
 
-
-@login_required
-def assign_asset_search(request, page):
-    search_text = request.GET.get("search_text").strip()
-    if search_text:
-        return render(
-            request,
-            "assets/assigned-assets-data.html",
-            {
-                "page_object": AssignAsset.objects.select_related(
-                    "asset", "user", "user__department"
-                )
-                .filter(
-                    Q(asset__organization=request.user.organization)
-                    & (
-                        Q(asset__name__icontains=search_text)
-                        | Q(asset__serial_no__icontains=search_text)
-                        | Q(user__full_name__icontains=search_text)
-                        | Q(user__department__name__icontains=search_text)
-                    )
-                )
-                .order_by("-asset__created_at")[:10]
-            },
-        )
-
-    asset_list = (
-        AssignAsset.objects.select_related("asset", "user", "user__department")
-        .filter(asset__organization=request.user.organization)
-        .order_by("-asset__created_at")
-    )
-    paginator = Paginator(asset_list, PAGE_SIZE, orphans=ORPHANS)
-    page_number = page
-    page_object = paginator.get_page(page_number)
-    return render(
-        request, "assets/assigned-assets-data.html", {"page_object": page_object}
-    )
 
 
 # SLACK INTEGRATION OAUTH CALL

@@ -166,29 +166,25 @@
                                         <input class="form-check-input isscheck isscheck_Assets" id="delete_asset" name="permissions[]" type="checkbox" value="delete_asset" {% if 'delete_asset' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="delete_asset">{{ trans.delete }}</label>
                                     </div>
-                                </div>
-                            </div>
-
-                            <!-- Assign Assets -->
-                            <div class="module-permission-card">
-                                <div class="module-card-header">
-                                    <div class="form-check">
-                                        <input class="form-check-input ischeck" type="checkbox" data-id="Assign_Assets" id="chk-Assign_Assets">
-                                        <label class="form-check-label" for="chk-Assign_Assets">{{ trans.assign_assets_module }}</label>
-                                    </div>
-                                </div>
-                                <div class="module-card-body">
+                                    <div class="perm-group-label">{{ trans.assign_assets_module }}</div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Assign_Assets" id="add_assign_asset" name="permissions[]" type="checkbox" value="add_assign_asset" {% if 'add_assign_asset' in permissions %} checked {% endif %}>
+                                        <input class="form-check-input isscheck isscheck_Assets" id="add_assign_asset" name="permissions[]" type="checkbox" value="add_assign_asset" {% if 'add_assign_asset' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="add_assign_asset">{{ trans.perm_add }}</label>
                                     </div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Assign_Assets" id="reassign_assign_asset" name="permissions[]" type="checkbox" value="reassign_assign_asset" {% if 'reassign_assign_asset' in permissions %} checked {% endif %}>
+                                        <input class="form-check-input isscheck isscheck_Assets" id="reassign_assign_asset" name="permissions[]" type="checkbox" value="reassign_assign_asset" {% if 'reassign_assign_asset' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="reassign_assign_asset">{{ trans.perm_reassign }}</label>
                                     </div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Assign_Assets" id="delete_assign_asset" name="permissions[]" type="checkbox" value="delete_assign_asset" {% if 'delete_assign_asset' in permissions %} checked {% endif %}>
+                                        <input class="form-check-input isscheck isscheck_Assets" id="delete_assign_asset" name="permissions[]" type="checkbox" value="delete_assign_asset" {% if 'delete_assign_asset' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="delete_assign_asset">{{ trans.perm_unassign }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-scope">
+                                    <input class="form-check-input isscheck isscheck_Assets" id="all_asset" name="permissions[]" type="checkbox" value="all_asset" {% if 'all_asset' in permissions %} checked {% endif %}>
+                                    <div>
+                                        <label class="form-check-label" for="all_asset">{{ trans.all_records }}</label>
+                                        <p>{{ trans.all_records_hint }}</p>
                                     </div>
                                 </div>
                             </div>
@@ -209,6 +205,22 @@
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Gate_Pass" id="add_gate_pass" name="permissions[]" type="checkbox" value="add_gate_pass" {% if 'add_gate_pass' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="add_gate_pass">{{ trans.perm_add }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Gate_Pass" id="edit_gate_pass" name="permissions[]" type="checkbox" value="edit_gate_pass" {% if 'edit_gate_pass' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="edit_gate_pass">{{ trans.edit }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Gate_Pass" id="delete_gate_pass" name="permissions[]" type="checkbox" value="delete_gate_pass" {% if 'delete_gate_pass' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_gate_pass">{{ trans.delete }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Gate_Pass" id="authorise_gate_pass" name="permissions[]" type="checkbox" value="authorise_gate_pass" {% if 'authorise_gate_pass' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="authorise_gate_pass">{{ trans.perm_authorise }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Gate_Pass" id="checkout_gate_pass" name="permissions[]" type="checkbox" value="checkout_gate_pass" {% if 'checkout_gate_pass' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="checkout_gate_pass">{{ trans.perm_checkout }}</label>
                                     </div>
                                 </div>
                             </div>
@@ -251,6 +263,10 @@
                                 </div>
                                 <div class="module-card-body">
                                     <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Departments" id="view_department" name="permissions[]" type="checkbox" value="view_department" {% if 'view_department' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_department">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Departments" id="add_department" name="permissions[]" type="checkbox" value="add_department" {% if 'add_department' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="add_department">{{ trans.perm_add }}</label>
                                     </div>
@@ -274,6 +290,10 @@
                                     </div>
                                 </div>
                                 <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Product_type" id="view_product_type" name="permissions[]" type="checkbox" value="view_product_type" {% if 'view_product_type' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_product_type">{{ trans.view }}</label>
+                                    </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Product_type" id="add_product_type" name="permissions[]" type="checkbox" value="add_product_type" {% if 'add_product_type' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="add_product_type">{{ trans.perm_add }}</label>
@@ -299,6 +319,10 @@
                                 </div>
                                 <div class="module-card-body">
                                     <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Product_category" id="view_product_category" name="permissions[]" type="checkbox" value="view_product_category" {% if 'view_product_category' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_product_category">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Product_category" id="add_product_category" name="permissions[]" type="checkbox" value="add_product_category" {% if 'add_product_category' in permissions %} checked {% endif %}>
                                         <label class="form-check-label" for="add_product_category">{{ trans.perm_add }}</label>
                                     </div>
@@ -313,30 +337,133 @@
                                 </div>
                             </div>
 
+                            <!-- License Types -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="License_Type" id="chk-License_Type">
+                                        <label class="form-check-label" for="chk-License_Type">{{ trans.license_types }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_License_Type" id="view_license_type" name="permissions[]" type="checkbox" value="view_license_type" {% if 'view_license_type' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_license_type">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_License_Type" id="add_license_type" name="permissions[]" type="checkbox" value="add_license_type" {% if 'add_license_type' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="add_license_type">{{ trans.perm_add }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_License_Type" id="edit_license_type" name="permissions[]" type="checkbox" value="edit_license_type" {% if 'edit_license_type' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="edit_license_type">{{ trans.edit }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_License_Type" id="delete_license_type" name="permissions[]" type="checkbox" value="delete_license_type" {% if 'delete_license_type' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_license_type">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Asset Status -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="Asset_Status" id="chk-Asset_Status">
+                                        <label class="form-check-label" for="chk-Asset_Status">{{ trans.asset_status }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Asset_Status" id="view_asset_status" name="permissions[]" type="checkbox" value="view_asset_status" {% if 'view_asset_status' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_asset_status">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Asset_Status" id="add_asset_status" name="permissions[]" type="checkbox" value="add_asset_status" {% if 'add_asset_status' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="add_asset_status">{{ trans.perm_add }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Asset_Status" id="edit_asset_status" name="permissions[]" type="checkbox" value="edit_asset_status" {% if 'edit_asset_status' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="edit_asset_status">{{ trans.edit }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Asset_Status" id="delete_asset_status" name="permissions[]" type="checkbox" value="delete_asset_status" {% if 'delete_asset_status' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_asset_status">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Support Ticket -->
                             <div class="module-permission-card">
                                 <div class="module-card-header">
                                     <div class="form-check">
                                         <input class="form-check-input ischeck" type="checkbox" data-id="Support_Ticket" id="chk-Support_Ticket">
-                                        <label class="form-check-label" for="chk-Support_Ticket">Support Ticket</label>
+                                        <label class="form-check-label" for="chk-Support_Ticket">{{ trans.support_ticket }}</label>
                                     </div>
                                 </div>
                                 <div class="module-card-body">
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Support_Ticket" id="view_ticket" name="permissions[]" type="checkbox" value="view_ticket" {% if 'view_ticket' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="view_ticket">View</label>
+                                        <label class="form-check-label" for="view_ticket">{{ trans.view }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Support_Ticket" id="add_ticket" name="permissions[]" type="checkbox" value="add_ticket" {% if 'add_ticket' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="add_ticket">Add</label>
+                                        <label class="form-check-label" for="add_ticket">{{ trans.perm_add }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Support_Ticket" id="edit_ticket" name="permissions[]" type="checkbox" value="edit_ticket" {% if 'edit_ticket' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="edit_ticket">Edit</label>
+                                        <label class="form-check-label" for="edit_ticket">{{ trans.edit }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_Support_Ticket" id="delete_ticket" name="permissions[]" type="checkbox" value="delete_ticket" {% if 'delete_ticket' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="delete_ticket">Delete</label>
+                                        <label class="form-check-label" for="delete_ticket">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-scope">
+                                    <input class="form-check-input isscheck isscheck_Support_Ticket" id="all_ticket" name="permissions[]" type="checkbox" value="all_ticket" {% if 'all_ticket' in permissions %} checked {% endif %}>
+                                    <div>
+                                        <label class="form-check-label" for="all_ticket">{{ trans.all_records }}</label>
+                                        <p>{{ trans.all_records_hint }}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Audit -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="Audit" id="chk-Audit">
+                                        <label class="form-check-label" for="chk-Audit">{{ trans.audit }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Audit" id="view_audit" name="permissions[]" type="checkbox" value="view_audit" {% if 'view_audit' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_audit">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Audit" id="add_audit" name="permissions[]" type="checkbox" value="add_audit" {% if 'add_audit' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="add_audit">{{ trans.perm_add }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Audit" id="edit_audit" name="permissions[]" type="checkbox" value="edit_audit" {% if 'edit_audit' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="edit_audit">{{ trans.edit }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Audit" id="delete_audit" name="permissions[]" type="checkbox" value="delete_audit" {% if 'delete_audit' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_audit">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Configurations -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck single-check" type="checkbox" data-id="Configurations"
+                                            id="chk-Configurations" name="permissions[]" value="view_configuration"
+                                            {% if 'view_configuration' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="chk-Configurations">{{ trans.configuration }}</label>
                                     </div>
                                 </div>
                             </div>
@@ -345,26 +472,90 @@
                             <div class="module-permission-card">
                                 <div class="module-card-header">
                                     <div class="form-check">
-                                        <input class="form-check-input ischeck" type="checkbox" data-id="Extensions" id="chk-Extensions">
-                                        <label class="form-check-label" for="chk-Extensions">Extensions</label>
+                                        <input class="form-check-input ischeck single-check" type="checkbox" data-id="Extensions"
+                                            id="chk-Extensions" name="permissions[]" value="view_extensions"
+                                            {% if 'view_extensions' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="chk-Extensions">{{ trans.extensions }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Roles -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="Roles" id="chk-Roles">
+                                        <label class="form-check-label" for="chk-Roles">{{ trans.roles }}</label>
                                     </div>
                                 </div>
                                 <div class="module-card-body">
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Extensions" id="view_extensions" name="permissions[]" type="checkbox" value="view_extensions" {% if 'view_extensions' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="view_extensions">View</label>
+                                        <input class="form-check-input isscheck isscheck_Roles" id="view_role" name="permissions[]" type="checkbox" value="view_role" {% if 'view_role' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_role">{{ trans.view }}</label>
                                     </div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Extensions" id="add_extensions" name="permissions[]" type="checkbox" value="add_extensions" {% if 'add_extensions' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="add_extensions">Add</label>
+                                        <input class="form-check-input isscheck isscheck_Roles" id="add_role" name="permissions[]" type="checkbox" value="add_role" {% if 'add_role' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="add_role">{{ trans.perm_add }}</label>
                                     </div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Extensions" id="edit_extensions" name="permissions[]" type="checkbox" value="edit_extensions" {% if 'edit_extensions' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="edit_extensions">Edit</label>
+                                        <input class="form-check-input isscheck isscheck_Roles" id="change_role" name="permissions[]" type="checkbox" value="change_role" {% if 'change_role' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="change_role">{{ trans.edit }}</label>
                                     </div>
                                     <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Extensions" id="delete_extensions" name="permissions[]" type="checkbox" value="delete_extensions" {% if 'delete_extensions' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="delete_extensions">Delete</label>
+                                        <input class="form-check-input isscheck isscheck_Roles" id="delete_role" name="permissions[]" type="checkbox" value="delete_role" {% if 'delete_role' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_role">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Consumables -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="Consumables" id="chk-Consumables">
+                                        <label class="form-check-label" for="chk-Consumables">{{ trans.consumables }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Consumables" id="view_consumable" name="permissions[]" type="checkbox" value="view_consumable" {% if 'view_consumable' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_consumable">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Consumables" id="add_consumable" name="permissions[]" type="checkbox" value="add_consumable" {% if 'add_consumable' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="add_consumable">{{ trans.perm_add }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Consumables" id="edit_consumable" name="permissions[]" type="checkbox" value="edit_consumable" {% if 'edit_consumable' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="edit_consumable">{{ trans.edit }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Consumables" id="delete_consumable" name="permissions[]" type="checkbox" value="delete_consumable" {% if 'delete_consumable' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_consumable">{{ trans.delete }}</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Recycle Bin -->
+                            <div class="module-permission-card">
+                                <div class="module-card-header">
+                                    <div class="form-check">
+                                        <input class="form-check-input ischeck" type="checkbox" data-id="Recycle_Bin" id="chk-Recycle_Bin">
+                                        <label class="form-check-label" for="chk-Recycle_Bin">{{ trans.recycle_bin }}</label>
+                                    </div>
+                                </div>
+                                <div class="module-card-body">
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Recycle_Bin" id="view_recycle_bin" name="permissions[]" type="checkbox" value="view_recycle_bin" {% if 'view_recycle_bin' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="view_recycle_bin">{{ trans.view }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Recycle_Bin" id="restore_recycle_bin" name="permissions[]" type="checkbox" value="restore_recycle_bin" {% if 'restore_recycle_bin' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="restore_recycle_bin">{{ trans.perm_restore }}</label>
+                                    </div>
+                                    <div class="perm-item">
+                                        <input class="form-check-input isscheck isscheck_Recycle_Bin" id="delete_recycle_bin" name="permissions[]" type="checkbox" value="delete_recycle_bin" {% if 'delete_recycle_bin' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="delete_recycle_bin">{{ trans.perm_permanent_delete }}</label>
                                     </div>
                                 </div>
                             </div>
@@ -373,26 +564,10 @@
                             <div class="module-permission-card">
                                 <div class="module-card-header">
                                     <div class="form-check">
-                                        <input class="form-check-input ischeck" type="checkbox" data-id="Upload" id="chk-Upload">
-                                        <label class="form-check-label" for="chk-Upload">Upload</label>
-                                    </div>
-                                </div>
-                                <div class="module-card-body">
-                                    <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Upload" id="view_upload" name="permissions[]" type="checkbox" value="view_upload" {% if 'view_upload' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="view_upload">View</label>
-                                    </div>
-                                    <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Upload" id="add_upload" name="permissions[]" type="checkbox" value="add_upload" {% if 'add_upload' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="add_upload">Add</label>
-                                    </div>
-                                    <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Upload" id="edit_upload" name="permissions[]" type="checkbox" value="edit_upload" {% if 'edit_upload' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="edit_upload">Edit</label>
-                                    </div>
-                                    <div class="perm-item">
-                                        <input class="form-check-input isscheck isscheck_Upload" id="delete_upload" name="permissions[]" type="checkbox" value="delete_upload" {% if 'delete_upload' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="delete_upload">Delete</label>
+                                        <input class="form-check-input ischeck single-check" type="checkbox" data-id="Upload"
+                                            id="chk-Upload" name="permissions[]" value="view_upload"
+                                            {% if 'view_upload' in permissions %} checked {% endif %}>
+                                        <label class="form-check-label" for="chk-Upload">{{ trans.upload }}</label>
                                     </div>
                                 </div>
                             </div>
@@ -402,25 +577,25 @@
                                 <div class="module-card-header">
                                     <div class="form-check">
                                         <input class="form-check-input ischeck" type="checkbox" data-id="License" id="chk-License">
-                                        <label class="form-check-label" for="chk-License">License</label>
+                                        <label class="form-check-label" for="chk-License">{{ trans.license }}</label>
                                     </div>
                                 </div>
                                 <div class="module-card-body">
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_License" id="view_license" name="permissions[]" type="checkbox" value="view_license" {% if 'view_license' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="view_license">View</label>
+                                        <label class="form-check-label" for="view_license">{{ trans.view }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_License" id="add_license" name="permissions[]" type="checkbox" value="add_license" {% if 'add_license' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="add_license">Add</label>
+                                        <label class="form-check-label" for="add_license">{{ trans.perm_add }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_License" id="edit_license" name="permissions[]" type="checkbox" value="edit_license" {% if 'edit_license' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="edit_license">Edit</label>
+                                        <label class="form-check-label" for="edit_license">{{ trans.edit }}</label>
                                     </div>
                                     <div class="perm-item">
                                         <input class="form-check-input isscheck isscheck_License" id="delete_license" name="permissions[]" type="checkbox" value="delete_license" {% if 'delete_license' in permissions %} checked {% endif %}>
-                                        <label class="form-check-label" for="delete_license">Delete</label>
+                                        <label class="form-check-label" for="delete_license">{{ trans.delete }}</label>
                                     </div>
                                 </div>
                             </div>
@@ -664,16 +839,35 @@ function initRolePermissions() {
     const mainCheckAll = document.getElementById('checkall');
     const moduleCheckboxes = document.querySelectorAll('.ischeck');
     const childCheckboxes = document.querySelectorAll('.isscheck');
+    const singleCheckboxes = document.querySelectorAll('.single-check');
+
+    const findViewCheckbox = moduleId =>
+        [...document.querySelectorAll('.isscheck_' + moduleId)].find(c => c.id.startsWith('view_'));
+
+    const enforceViewMinimum = () => {
+        moduleCheckboxes.forEach(m => {
+            if (m.classList.contains('single-check')) return;
+            const viewBox = findViewCheckbox(m.dataset.id);
+            if (!viewBox) return;
+            const children = document.querySelectorAll('.isscheck_' + m.dataset.id);
+            const otherChecked = [...children].some(c => c !== viewBox && c.checked);
+            if (otherChecked) viewBox.checked = true;
+            viewBox.classList.toggle('permission-locked', otherChecked);
+        });
+    };
 
     const updateStates = () => {
+        enforceViewMinimum();
         moduleCheckboxes.forEach(m => {
+            if (m.classList.contains('single-check')) return;
             const children = document.querySelectorAll('.isscheck_' + m.dataset.id);
             m.checked = [...children].every(c => c.checked);
             m.indeterminate = ![...children].every(c => c.checked) && [...children].some(c => c.checked);
         });
-        if(mainCheckAll) {
-            mainCheckAll.checked = [...childCheckboxes].every(c => c.checked);
-            mainCheckAll.indeterminate = ![...childCheckboxes].every(c => c.checked) && [...childCheckboxes].some(c => c.checked);
+        if (mainCheckAll) {
+            const allPermCheckboxes = document.querySelectorAll('.isscheck, .single-check');
+            mainCheckAll.checked = [...allPermCheckboxes].every(c => c.checked);
+            mainCheckAll.indeterminate = ![...allPermCheckboxes].every(c => c.checked) && [...allPermCheckboxes].some(c => c.checked);
         }
     };
 
@@ -682,7 +876,11 @@ function initRolePermissions() {
     if (mainCheckAll) {
         mainCheckAll.addEventListener('change', e => {
             childCheckboxes.forEach(c => c.checked = e.target.checked);
-            moduleCheckboxes.forEach(m => m.checked = e.target.checked);
+            singleCheckboxes.forEach(c => c.checked = e.target.checked);
+            moduleCheckboxes.forEach(m => {
+                if (!m.classList.contains('single-check')) m.checked = e.target.checked;
+            });
+            updateStates();
         });
     }
 
@@ -694,7 +892,13 @@ function initRolePermissions() {
     });
 
     childCheckboxes.forEach(c => {
-        c.addEventListener('change', updateStates);
+        c.addEventListener('change', e => {
+            if (e.target.id.startsWith('view_') && !e.target.checked && e.target.classList.contains('permission-locked')) {
+                e.target.checked = true;
+                return;
+            }
+            updateStates();
+        });
     });
 
     // HTMX and Notifications

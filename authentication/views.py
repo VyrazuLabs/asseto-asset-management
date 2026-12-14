@@ -78,10 +78,18 @@ def index(request):
         .exclude(Q(warranty_expiry_date__lt=today) | Q(warranty_expiry_date=None))
         .order_by("warranty_expiry_date")
     )
+    if not request.user.has_perm("assets.all_asset"):
+        expiring_assets = expiring_assets.filter(
+            assignasset__user=request.user
+        ).distinct()
 
     all_asset_list = Asset.undeleted_objects.filter(
         Q(organization=None) | Q(organization=request.user.organization)
     )
+    if not request.user.has_perm("assets.all_asset"):
+        all_asset_list = all_asset_list.filter(
+            assignasset__user=request.user
+        ).distinct()
     asset_count = all_asset_list.count()
 
     for asset in all_asset_list:
@@ -125,10 +133,13 @@ def index(request):
     )
     location_count = location_list.count()
 
-    assign_assets = AssignAsset.objects.filter(
-        Q(asset__organization=None)
-        | Q(asset__organization=request.user.organization, asset__is_assigned=True)
+    assign_assets = Asset.undeleted_objects.filter(
+        is_assigned=True
+    ).filter(
+        Q(organization=None) | Q(organization=request.user.organization)
     )
+    if not request.user.has_perm("assets.all_asset"):
+        assign_assets = assign_assets.filter(assignasset__user=request.user).distinct()
     assign_assets_counts = assign_assets.count()
 
     unassign_assets_count = asset_count - assign_assets_counts
@@ -313,7 +324,6 @@ def user_login(request):
             email = form.cleaned_data["email"]
             password = form.cleaned_data["password"]            
             user = authenticate(email=email, password=password)
-
             if user is not None:
                 if not AssetStatus.objects.filter(
                     can_modify=False
@@ -478,4 +488,3 @@ def logout_view(request):
   
     logout(request)
     return redirect("/")
-    
