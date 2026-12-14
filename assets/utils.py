@@ -6,13 +6,33 @@ import uuid
 from django.http import JsonResponse
 from django.utils import timezone
 from audit.models import Audit, AuditImage
-from configurations.models import TagConfiguration
-from configurations.utils import dynamic_display_name, format_datetime, generate_asset_tag, get_currency_and_datetime_format
-from .models import Asset,AssignAsset,AssetImage,AssetStatus,AssetStatusChoice,Location,Vendor,MaintenanceRecord
-from dashboard.models import Department,ProductType,ProductCategory
-from products.models import Product
 from clients.models import Client
-from .forms import AssetForm, AssignedAssetForm,ReassignedAssetForm,MaintenanceRecordForm
+from configurations.models import TagConfiguration
+from configurations.utils import (
+    dynamic_display_name,
+    format_datetime,
+    generate_asset_tag,
+    get_currency_and_datetime_format,
+)
+from products.models import Product
+from .models import (
+    Asset,
+    AssignAsset,
+    AssetImage,
+    AssetStatus,
+    AssetStatusChoice,
+    Location,
+    Vendor,
+    MaintenanceRecord,
+    Client
+)
+from dashboard.models import Department, ProductType, ProductCategory
+from .forms import (
+    AssetForm,
+    AssignedAssetForm,
+    ReassignedAssetForm,
+    MaintenanceRecordForm,
+)
 from django.core.paginator import Paginator
 from django.db.models import Q, Prefetch
 from .models import Asset
@@ -27,6 +47,7 @@ from django.db.models import Sum, Count, F, OuterRef, Subquery
 from notifications.utils import notifications_call
 from assets.barcode import generate_barcode
 from .models import AssetSpecification
+from iot.models.device_models import Device
 
 PAGE_SIZE = 25
 ORPHANS = 1
@@ -560,6 +581,18 @@ def first_image_map(asset_ids):
     return {img.asset_id: img for img in rows}
 
 
+def get_linked_devices(asset, organization):
+    """Return the IoT devices linked to an asset."""
+    if asset is None:
+        return []
+
+    return list(
+        Device.undeleted_objects.filter(
+            asset=asset, organization=organization
+        ).order_by("name")
+    )
+
+
 def details_of_asset(request, id):
     get_audit_history = Audit.objects.filter(asset_id=id).select_related("asset").prefetch_related(
         Prefetch(
@@ -578,12 +611,41 @@ def details_of_asset(request, id):
     assetSpecifications = AssetSpecification.objects.filter(asset=asset)
     get_asset_img = get_asset_images(asset)
     asset_barcode = generate_barcode(asset.tag)
-    maintenance_records = MaintenanceRecord.objects.filter(asset=asset).order_by('-created_at')
+    maintenance_records = MaintenanceRecord.objects.filter(asset=asset).order_by(
+        "-created_at"
+    )
     maintenance_form = MaintenanceRecordForm(organization=request.user.organization)
-    context=asset_details(request,get_audit_history,asset,assigned_asset,assetSpecifications,get_asset_img,asset_barcode,maintenance_records,maintenance_form)
+
+    context = asset_details(
+        request,
+        get_audit_history,
+        get_audit_images,
+        asset,
+        assigned_asset,
+        assetSpecifications,
+        get_asset_img,
+        asset_barcode,
+        maintenance_records,
+        maintenance_form,
+    )
+    context["linked_devices"] = get_linked_devices(
+        context.get("asset"), request.user.organization
+    )
     return context
 
-def asset_details(request,get_audit_history,asset,assigned_asset,assetSpecifications,get_asset_img,asset_barcode,maintenance_records=None,maintenance_form=None):
+
+def asset_details(
+    request,
+    get_audit_history,
+    get_audit_image,
+    asset,
+    assigned_asset,
+    assetSpecifications,
+    get_asset_img,
+    asset_barcode,
+    maintenance_records=None,
+    maintenance_form=None,
+):
     audit_data = []
     if get_audit_history:
         for audit in get_audit_history:
@@ -626,6 +688,7 @@ def asset_details(request,get_audit_history,asset,assigned_asset,assetSpecificat
     page_number = request.GET.get("page")
     page_object = paginator.get_page(page_number)
     from custom_fields.utils import get_definitions_for_module, get_values_for_entity
+
     cf_definitions = get_definitions_for_module(request.user.organization, "asset")
     cf_values = get_values_for_entity(asset.id, cf_definitions)
     organization = request.user.organization
@@ -649,43 +712,37 @@ def asset_details(request,get_audit_history,asset,assigned_asset,assetSpecificat
             if eol_date is not None
             else ""
         )
-    cf_values_formatted = {}
-    for defn in cf_definitions:
-        val = cf_values.get(defn.field_key)
-        if val and defn.field_type == 'date' and get_date_format:
-            cf_values_formatted[defn.field_key] = format_datetime(x=val, output_format=get_date_format)
-        else:
-            cf_values_formatted[defn.field_key] = val
-
 
     from authentication.models import User, Technician
-    
+
     maintenance_type_labels = {
-        '1': 'Calibration',
-        '2': 'Breakdown',
-        '3': 'Preventive',
-        '4': 'Repair',
-        '5': 'Other',
+        "1": "Calibration",
+        "2": "Breakdown",
+        "3": "Preventive",
+        "4": "Repair",
+        "5": "Other",
     }
-    
+
     status_labels = {
-        '1': 'New',
-        '2': 'In Progress',
-        '3': 'Completed',
+        "1": "New",
+        "2": "In Progress",
+        "3": "Completed",
     }
-    
+
     technician_map = {}
     # Fetch all users for name resolution, regardless of active status
-    tech_users = User.undeleted_objects.filter(
-        organization=request.user.organization
-    )
+    tech_users = User.undeleted_objects.filter(organization=request.user.organization)
     for u in tech_users:
         display_name = u.reverse_full_name or u.full_name or u.email
         technician_map[str(u.id)] = display_name
 
     # Also map Technician IDs to name resolution
-    for tech in Technician.objects.select_related('user').filter(user__organization=request.user.organization):
-        display_name = tech.user.reverse_full_name or tech.user.full_name or tech.user.email
+    for tech in Technician.objects.select_related("user").filter(
+        user__organization=request.user.organization
+    ):
+        display_name = (
+            tech.user.reverse_full_name or tech.user.full_name or tech.user.email
+        )
         technician_map[str(tech.id)] = display_name
 
     maintenance_history_entries = []
@@ -741,9 +798,33 @@ def asset_details(request,get_audit_history,asset,assigned_asset,assetSpecificat
                         })
                 prev = h
 
-    context = {'title': 'Asset Details', 'sidebar': 'assets', 'assigned_user':assigned_user,'assigned_asset':assigned_asset,'asset_barcode':asset_barcode,'asset': asset, 'submenu': 'list', 'page_object': page_object,'arr_size':arr_size,
-               'maintenance_records': maintenance_records, 'maintenance_form': maintenance_form, 'maintenance_type_labels': maintenance_type_labels, 'status_labels': status_labels, 'technician_map': technician_map, 'maintenance_history_entries': maintenance_history_entries,
-               'cf_definitions': cf_definitions, 'cf_values': cf_values, 'cf_values_formatted': cf_values_formatted, 'get_asset_img': get_asset_img, 'get_audit_history': get_audit_history, 'audit_data': audit_data, 'assetSpecifications': assetSpecifications, 'get_date_format': get_date_format, 'get_currency': get_currency, 'eol_date': eol_date, 'is_demo': is_demo}
+    context = {
+        "title": "Asset Details",
+        "sidebar": "assets",
+        "assigned_user": assigned_user,
+        "assigned_asset": assigned_asset,
+        "asset_barcode": asset_barcode,
+        "asset": asset,
+        "submenu": "list",
+        "page_object": page_object,
+        "arr_size": arr_size,
+        "maintenance_records": maintenance_records,
+        "maintenance_form": maintenance_form,
+        "maintenance_type_labels": maintenance_type_labels,
+        "status_labels": status_labels,
+        "technician_map": technician_map,
+        "maintenance_history_entries": maintenance_history_entries,
+        "cf_definitions": cf_definitions,
+        "cf_values": cf_values,
+        "get_asset_img": get_asset_img,
+        "get_audit_image": get_audit_image,
+        "get_audit_history": get_audit_history,
+        "audit_data": audit_data,
+        "assetSpecifications": assetSpecifications,
+        "get_date_format": get_date_format,
+        "get_currency": get_currency,
+        "eol_date": eol_date,
+    }
 
     return context
 
@@ -760,7 +841,6 @@ def add_asset(request, form):
     # Save images
     for image_file in request.FILES.getlist("image"):
         AssetImage.objects.create(asset=asset, image=image_file)
-
 
     slack_notification(
         request, f"{asset.name}  added successfully", asset.id, asset.tag
@@ -971,7 +1051,6 @@ def delete_asset_images(request, asset):
 def save_new_images(request, asset):
     for img in request.FILES.getlist("image"):
         AssetImage.objects.create(asset=asset, image=img)
-
 
     pass
 
@@ -1229,6 +1308,8 @@ def get_asset_status_list_utils(request, page_number=None):
     }
 
     return page_object, asset_status_asset_count, stats
+
+
 @transaction.atomic
 def add_maintenance_record(request, form, asset):
     record = form.save(commit=False)
@@ -1237,7 +1318,9 @@ def add_maintenance_record(request, form, asset):
     record.service_id = f"MN-{random.randint(10000, 99999)}"
     record.created_by = str(request.user.id)
     record.save()
-    messages.success(request, f"Maintenance record {record.service_id} added successfully.")
+    messages.success(
+        request, f"Maintenance record {record.service_id} added successfully."
+    )
     return record
 
 

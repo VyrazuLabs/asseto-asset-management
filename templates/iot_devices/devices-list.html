@@ -1,0 +1,217 @@
+{% extends 'layouts/main-layout.html' %}
+{% load static %}
+
+{% block title %}Devices | Asseto{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/devices.css' %}">
+{% endblock css %}
+
+{% block content %}
+
+{# ── Page header ──────────────────────────────────────────────────────────── #}
+<div class="list-page-header">
+  <div>
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb page-breadcrumb">
+        <li class="breadcrumb-item"><a href="/" class="breadcrumb-link">Dashboard</a></li>
+        <li class="breadcrumb-item active">Devices</li>
+      </ol>
+    </nav>
+    <h1>IoT Devices</h1>
+    <p class="page-subtitle">Monitor and manage all IoT devices linked to your assets.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2 mt-1">
+    <a href="{% url 'iot:add_device' %}" class="btn-register" id="btn-add-device">
+      <i class="bi bi-plus-lg"></i> Add Device
+    </a>
+  </div>
+</div>
+
+{# ── Filter bar ───────────────────────────────────────────────────────────── #}
+<div class="filter-card">
+  <div id="device-filter-form" class="row g-2 align-items-end">
+    <div class="col">
+      <div class="filter-label">Search Devices</div>
+      <input name="search_text" type="search" autocomplete="off"
+        placeholder="Search by name, device ID..."
+        value="{{ search_text|default:'' }}"
+        hx-get="{% url 'iot:devices_search' page_object.number %}"
+        hx-trigger="keyup changed delay:400ms, search"
+        hx-target="#devices-tbody"
+        hx-include="[name='status']"
+        class="form-control form-control-sm"
+        aria-label="Search devices">
+    </div>
+    <div class="col-auto">
+      <div class="filter-label">Status</div>
+      <select name="status" class="filter-select-btn" style="min-width: 150px;"
+        hx-get="{% url 'iot:devices_search' page_object.number %}"
+        hx-trigger="change"
+        hx-target="#devices-tbody"
+        hx-include="[name='search_text']">
+        <option value="">All Statuses</option>
+        <option value="paired" {% if selected_status == 'paired' %}selected{% endif %}>Paired</option>
+        <option value="pairing" {% if selected_status == 'pairing' %}selected{% endif %}>Pairing</option>
+        <option value="unpaired" {% if selected_status == 'unpaired' %}selected{% endif %}>Unpaired</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <a href="{% url 'iot:devices_list' %}" class="btn-reset" title="Reset">
+        <i class="bi bi-arrow-counterclockwise"></i> Reset
+      </a>
+    </div>
+  </div>
+</div>
+
+{# ── Table card ───────────────────────────────────────────────────────────── #}
+<div class="table-card">
+  <div class="table-responsive">
+    <table class="list-table" id="devices-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Device Name</th>
+          <th>Device ID</th>
+          <th>Linked Asset</th>
+          <th>Status</th>
+          <th>Created</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      {% if page_object %}
+      <tbody id="devices-tbody">
+        {% include 'iot_devices/devices-data.html' %}
+      </tbody>
+
+      {% else %}
+      <tbody id="devices-tbody">
+        <tr>
+          <td colspan="7">
+            <div class="table-empty-state">
+              <i class="bi bi-hdd-network"></i>
+              <p class="mb-0">No IoT devices found.<br>
+                <a href="{% url 'iot:add_device' %}" class="link-primary">Add your first device</a>
+              </p>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+      {% endif %}
+    </table>
+  </div>
+
+  {% include 'commons/list-pagination.html' with item_label="devices" %}
+</div>
+
+{% endblock content %}
+
+{% block script %}
+<script>
+(function () {
+  const POLL_INTERVAL = 2000;
+  const POLL_TIMEOUT = {{ pairing_timeout_ms|default:30000 }};
+  const pollers = Object.create(null);
+
+  function getCsrfToken() {
+    const match = document.cookie.match(/csrftoken=([^;]+)/);
+    if (match) return match[1];
+    return document.querySelector('[name=csrfmiddlewaretoken]')?.value || "";
+  }
+
+  function updateActionButtons(deviceId, isPairedState) {
+    const actionsContainer = document.getElementById("device-pairing-actions-" + deviceId);
+    if (!actionsContainer) return;
+
+    const csrfToken = getCsrfToken();
+    const pairUrl = actionsContainer.dataset.pairUrl;
+    const unpairUrl = actionsContainer.dataset.unpairUrl;
+
+    if (String(isPairedState) === "2") {
+      actionsContainer.innerHTML = `
+        <form method="post" action="${unpairUrl}" class="d-inline">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
+          <button type="submit" class="btn btn-sm btn-secondary py-0 px-2"
+                  title="Mark device as unpaired">
+            Unpair
+          </button>
+        </form>
+      `;
+    } else if (String(isPairedState) === "0") {
+      actionsContainer.innerHTML = `
+        <form method="post" action="${pairUrl}" class="d-inline">
+          <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
+          <button type="submit" class="btn btn-sm btn-primary py-0 px-2"
+                  title="Mark device as pairing">
+            Pair
+          </button>
+        </form>
+      `;
+    }
+  }
+
+  function stopPolling(deviceId, current) {
+    if (pollers[deviceId]) {
+      clearInterval(pollers[deviceId]);
+      delete pollers[deviceId];
+    }
+    if (current) {
+      current.dataset.pairingActive = "false";
+      current.innerHTML = '<span class="device-status-inactive">Pairing timed out</span>';
+      updateActionButtons(deviceId, 0);
+    }
+  }
+
+  function startPolling(element) {
+    const deviceId = element.dataset.pairingDeviceId;
+    const url = element.dataset.pairingStatusUrl;
+    if (!deviceId || !url || pollers[deviceId]) return;
+
+    const startedAt = Date.now();
+    pollers[deviceId] = setInterval(function () {
+      const current = document.getElementById("device-pairing-status-" + deviceId);
+      if (!current || current.dataset.pairingActive !== "true") {
+        stopPolling(deviceId, null);
+        return;
+      }
+      if (Date.now() - startedAt >= POLL_TIMEOUT) {
+        stopPolling(deviceId, current);
+        return;
+      }
+      fetch(url)
+        .then(function (response) {
+          if (!response.ok) return null;
+          return response.text();
+        })
+        .then(function (html) {
+          const latest = document.getElementById("device-pairing-status-" + deviceId);
+          if (!latest || !html) return;
+          const template = document.createElement("template");
+          template.innerHTML = html.trim();
+          const replacement = template.content.firstElementChild;
+          if (replacement) {
+            latest.replaceWith(replacement);
+            const pairedState = replacement.dataset.isPaired;
+            if (replacement.dataset.pairingActive !== "true") {
+              stopPolling(deviceId, null);
+              if (pairedState !== undefined) {
+                updateActionButtons(deviceId, pairedState);
+              }
+            }
+          }
+        });
+    }, POLL_INTERVAL);
+  }
+
+  function startAll() {
+    document.querySelectorAll('[data-pairing-active="true"]').forEach(startPolling);
+  }
+
+  document.addEventListener("DOMContentLoaded", startAll);
+  document.body.addEventListener("htmx:afterSwap", startAll);
+  startAll();
+})();
+</script>
+{% endblock script %}

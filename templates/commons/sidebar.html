@@ -169,6 +169,26 @@
                 {% endif %}
 
                 {% if perms.dashboard.view_location or perms.dashboard.view_department or perms.dashboard.view_product_type or perms.dashboard.view_product_category or perms.dashboard.view_license_type or perms.assets.view_asset_status or perms.roles.view_role %}
+                <li class="sidebar-item has-sub {% if sidebar == 'iot' %}active{% endif %}">
+                    <a href="javascript:void(0)" class="sidebar-link">
+                        <i class="bi bi-hdd-network-fill"></i>
+                        <span>IoT</span>
+                    </a>
+                    <ul class="submenu {% if sidebar == 'iot' %}active{% endif %}">
+                        <!-- <li class="submenu-item {% if submenu == 'connection_guide' %}active{% endif %}">
+                            <a href="{% url 'iot:connection_guide' %}">Connection Guide</a>
+                        </li> -->
+                        <li class="submenu-item {% if submenu == 'devices' %}active{% endif %}">
+                            <a href="{% url 'iot:devices_list' %}">Devices</a>
+                        </li>
+                        <li class="submenu-item {% if submenu == 'thresholds' %}active{% endif %}">
+                            <a href="{% url 'iot:threshold_alarms' %}">Thresholds & Alarms</a>
+                        </li>
+                    </ul>
+                </li>
+                {% endif %}
+
+                {% if perms.dashboard.view_location or perms.dashboard.view_department or perms.dashboard.view_product_type or perms.dashboard.view_product_category or perms.dashboard.view_license_type or perms.assets.view_asset_status or perms.roles.view_role %}
                 <li class="sidebar-item has-sub {% if sidebar == 'admin' %}active{% endif %}">
                     <a href="javascript:void(0)" class="sidebar-link">
                         <i class="bi bi-person-fill"></i>

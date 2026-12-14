@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
 <link rel="stylesheet" href="{% static 'css/pages/assets/assets-common.css' %}">
 <link rel="stylesheet" href="{% static 'css/pages/assets/assets-detail.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/device-detail.css' %}?v=1.0">
+<!-- Select2 CSS -->
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 {% endblock css %}
 
 {% block content %}
@@ -184,6 +187,65 @@
       </div>
     </div>
 
+    {# Linked Device Live Telemetry #}
+    <div class="detail-card">
+      <div class="detail-card-header">
+        <div class="d-flex align-items-center gap-2">
+          <div class="section-icon"><i class="bi bi-activity"></i></div>
+          <h2>{{ trans.device_telemetry|default:"Live Device Telemetry" }}</h2>
+        </div>
+      </div>
+      <div class="detail-card-body">
+        {% if linked_devices %}
+        <div class="asset-telemetry-devices">
+          {% for device in linked_devices %}
+          <div class="asset-telemetry-device device-telemetry-card"
+               data-device-telemetry
+               data-device-id="{{ device.id.hex }}"
+               data-is-paired="{{ device.is_paired }}"
+               data-pairing-status-url="{% url 'iot:device_pairing_status' device.id %}">
+            <div class="asset-telemetry-device-header">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="asset-telemetry-device-name">
+                  <i class="bi bi-hdd-network"></i> {{ device.name }}
+                </span>
+                <span class="device-telemetry-status" data-telemetry-status>
+                  {% if device.is_paired == 2 %}Connecting…{% else %}Waiting for pairing{% endif %}
+                </span>
+              </div>
+              <a href="{% url 'iot:device_details' device.id %}" class="detail-view-all">
+                {{ trans.view_device|default:"View device" }}
+              </a>
+            </div>
+            <div class="device-telemetry-body" data-telemetry-body
+                 {% if device.is_paired != 2 %}hidden{% endif %}>
+              <div class="device-telemetry-updated">
+                Last update: <span data-telemetry-updated>--</span>
+              </div>
+
+              <div class="device-telemetry-gauges" data-telemetry-gauges></div>
+
+              <div class="device-telemetry-empty" data-telemetry-empty>
+                <i class="bi bi-broadcast"></i>
+                <p>Waiting for live telemetry from <strong>{{ device.id.hex }}</strong>…</p>
+              </div>
+            </div>
+            <div class="device-telemetry-empty" data-telemetry-pairing-notice
+                 {% if device.is_paired == 2 %}hidden{% endif %}>
+              <i class="bi bi-link-45deg"></i>
+              <p>Pair the device to view live telemetry.</p>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="detail-empty-state">
+          <i class="bi bi-activity"></i>
+          <p>{{ trans.no_linked_devices|default:"No IoT device is linked to this asset." }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
 
     {# Specifications #}
     {% if assetSpecifications %}
@@ -388,6 +450,48 @@
         {% endif %}
       </div>
     </div>
+
+    <!-- {# Predictive Insights #}
+    <div class="detail-card">
+      <div class="detail-card-header">
+        <div class="d-flex align-items-center gap-2">
+          <div class="section-icon"><i class="bi bi-lightbulb"></i></div>
+          <h2>Predictive Insights</h2>
+        </div>
+      </div>
+      <div class="detail-card-body">
+        <div class="health-score-section">
+          <div>
+            <div class="health-score-label">HEALTH SCORE</div>
+            <div class="health-score-value">82<span>/ 100</span></div>
+          </div>
+          <div class="health-score-circle">
+            <i class="bi bi-heart-pulse"></i>
+          </div>
+        </div>
+    
+        <div class="predicted-failure-card">
+          <div class="predicted-failure-label">PREDICTED FAILURE DATE</div>
+          <div class="predicted-failure-date">
+            <i class="bi bi-calendar-event"></i> 2024-11-15
+          </div>
+        </div>
+    
+        <div class="recommendation-card">
+          <div class="recommendation-title">Recommendation:</div>
+          <p class="recommendation-desc">Schedule bearing lubrication within the next 15 days to prevent unexpected
+            downtime.</p>
+        </div>
+    
+        <div class="health-trend-label">HEALTH TREND (LAST 6 MONTHS)</div>
+        <div class="health-trend-chart">
+          <svg viewBox="0 0 300 40" class="w-100" style="height: 40px;">
+            <path d="M 0 30 C 50 25, 100 20, 150 15 C 200 10, 250 15, 300 10" fill="none" stroke="#059669"
+              stroke-width="2" />
+          </svg>
+        </div>
+      </div>
+    </div> -->
 
     {# Asset Identification — Barcode #}
     <div class="detail-card">
@@ -713,6 +817,15 @@ document.addEventListener('DOMContentLoaded', function() {
   </div>
 </div>
 {% endfor %}
+
+<!-- Select2 JS -->
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<!-- ApexCharts + live device telemetry -->
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<script src="{% static 'js/pages/device_telemetry.js' %}?v=20261203" defer></script>
+
+
 
 <script>
 $(document).ready(function() {
