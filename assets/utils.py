@@ -6,6 +6,7 @@ import uuid
 from django.http import JsonResponse
 from django.utils import timezone
 from audit.models import Audit, AuditImage
+from clients.models import Client
 from configurations.models import TagConfiguration
 from configurations.utils import (
     dynamic_display_name,
@@ -13,6 +14,7 @@ from configurations.utils import (
     generate_asset_tag,
     get_currency_and_datetime_format,
 )
+from products.models import Product
 from .models import (
     Asset,
     AssignAsset,
@@ -22,6 +24,7 @@ from .models import (
     Location,
     Vendor,
     MaintenanceRecord,
+    Client
 )
 from dashboard.models import Department, ProductType, ProductCategory
 from .forms import (
@@ -616,7 +619,7 @@ def details_of_asset(request, id):
     context = asset_details(
         request,
         get_audit_history,
-        get_audit_image,
+        get_audit_images,
         asset,
         assigned_asset,
         assetSpecifications,
