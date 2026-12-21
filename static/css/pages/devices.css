@@ -1,0 +1,352 @@
+/* ── Devices – shared page styles ─────────────────────────────────────────── */
+
+/* ── Device name cell ────────────────────────────────────────────────────── */
+.device-name-main {
+    font-weight: 600;
+    color: var(--bs-body-color, #212529);
+}
+
+.device-name-sub {
+    font-size: 0.78rem;
+    color: var(--bs-secondary-color, #6c757d);
+    margin-top: 1px;
+}
+
+/* ── Asset image cell ────────────────────────────────────────────────────── */
+.device-asset-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.device-asset-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1.5px solid var(--color-border);
+    flex-shrink: 0;
+}
+
+/* ── Device ID badge ─────────────────────────────────────────────────────── */
+.device-id-badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(79, 70, 229, 0.1);
+    color: #4f46e5;
+    white-space: nowrap;
+}
+
+/* ── Paired / unpaired status ────────────────────────────────────────────── */
+.device-status-active {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #16a34a;
+}
+
+.device-status-active::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #16a34a;
+}
+
+.device-status-inactive {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+.device-status-inactive::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--bs-secondary-color, #adb5bd);
+}
+
+/* ── Row actions ─────────────────────────────────────────────────────────── */
+.device-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.device-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    background: transparent;
+    color: var(--bs-body-color, #212529);
+    text-decoration: none;
+    font-size: 0.9rem;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    cursor: pointer;
+}
+
+.device-action-btn:hover {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    color: #4f46e5;
+    border-color: #4f46e5;
+}
+
+.device-action-btn.danger:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #dc2626;
+}
+
+/* ── Attachment rows (multiple per device) ──────────────────────────────── */
+.attachment-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.9rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 10px;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+/* Remove left border from attachments form section */
+.form-section-attachments {
+    border-left: none !important;
+}
+
+.attachment-fields {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+}
+
+.btn-add-attachment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 8px;
+    background: rgba(79, 70, 229, 0.1);
+    color: #4f46e5;
+    border: 1.5px dashed #c7d2fe;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn-add-attachment:hover {
+    background: #4f46e5;
+    color: #fff;
+    border-color: #4f46e5;
+}
+
+.btn-rm-attachment {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1.5px solid #fecaca;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+    transition: background 0.15s, color 0.15s;
+}
+
+.btn-rm-attachment:hover {
+    background: #dc2626;
+    color: #fff;
+}
+
+/* ── Info box ────────────────────────────────────────────────────────────── */
+.device-info-box {
+    display: flex;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border-radius: 9px;
+    background: rgba(79, 70, 229, 0.06);
+    border: 1px solid rgba(79, 70, 229, 0.15);
+    font-size: 0.82rem;
+    color: var(--bs-body-color, #212529);
+}
+
+.device-info-box i {
+    color: #4f46e5;
+    font-size: 1rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+/* ── Required note ───────────────────────────────────────────────────────── */
+.required-note {
+    font-size: 0.78rem;
+    color: var(--bs-secondary-color, #6c757d);
+    margin-top: 0.75rem;
+}
+
+.required-star {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+/* =============================================================================
+   DARK MODE OVERRIDES  (body.theme-dark — matches project-wide token values)
+   ============================================================================= */
+
+/* ── Token overrides ─────────────────────────────────────────────────────── */
+body.theme-dark {
+    --color-primary-light: #2a2650;
+    --color-card:          #1e1e2d;
+    --color-border:        #2e2e42;
+    --color-text:          #e0e0f0;
+    --color-muted:         #8b8ba4;
+}
+
+/* ── Device name cell ────────────────────────────────────────────────────── */
+body.theme-dark .device-name-main {
+    color: var(--color-text);
+}
+
+body.theme-dark .device-name-sub {
+    color: var(--color-muted);
+}
+
+/* ── Asset image cell (dark) ─────────────────────────────────────────────── */
+body.theme-dark .device-asset-thumb {
+    border-color: var(--color-border);
+}
+
+/* ── Device ID badge (dark) ──────────────────────────────────────────────── */
+body.theme-dark .device-id-badge {
+    background: rgba(129, 140, 248, 0.15);
+    color: #a5b4fc;
+}
+
+/* ── Status dots ─────────────────────────────────────────────────────────── */
+body.theme-dark .device-status-active {
+    color: #6ee7b7;
+}
+
+body.theme-dark .device-status-active::before {
+    background: #6ee7b7;
+}
+
+body.theme-dark .device-status-inactive {
+    color: var(--color-muted);
+}
+
+body.theme-dark .device-status-inactive::before {
+    background: var(--color-muted);
+}
+
+/* ── Row action buttons ──────────────────────────────────────────────────── */
+body.theme-dark .device-action-btn {
+    background: #151521;
+    color: var(--color-text);
+    border-color: var(--color-border);
+}
+
+body.theme-dark .device-action-btn:hover {
+    background: var(--color-primary-light);
+    color: #a5b4fc;
+    border-color: #4f46e5;
+}
+
+body.theme-dark .device-action-btn.danger:hover {
+    background: #301515;
+    color: #fca5a5;
+    border-color: #7f1d1d;
+}
+
+/* ── Attachment rows (dark) ──────────────────────────────────────────────── */
+body.theme-dark .attachment-row {
+    background: #151521;
+    border-color: var(--color-border);
+}
+
+body.theme-dark .attachment-row input[type="text"],
+body.theme-dark .attachment-row .form-control,
+body.theme-dark .attachment-row .form-select {
+    background-color: var(--color-card) !important;
+    color: var(--color-text) !important;
+    border-color: var(--color-border) !important;
+}
+
+body.theme-dark .attachment-row input[type="text"]:focus,
+body.theme-dark .attachment-row .form-control:focus,
+body.theme-dark .attachment-row .form-select:focus {
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2) !important;
+}
+
+body.theme-dark .btn-add-attachment {
+    background: var(--color-primary-light);
+    color: #a5b4fc;
+    border-color: var(--color-border);
+}
+
+body.theme-dark .btn-add-attachment:hover {
+    background: #4f46e5;
+    color: #fff;
+    border-color: #4f46e5;
+}
+
+body.theme-dark .btn-rm-attachment {
+    background: #301515;
+    color: #fca5a5;
+    border-color: #7f1d1d;
+}
+
+body.theme-dark .btn-rm-attachment:hover {
+    background: #dc2626;
+    color: #fff;
+}
+
+/* ── Info box (dark) ─────────────────────────────────────────────────────── */
+body.theme-dark .device-info-box {
+    background: rgba(79, 70, 229, 0.1);
+    border-color: rgba(129, 140, 248, 0.25);
+    color: var(--color-text);
+}
+
+body.theme-dark .device-info-box i {
+    color: #a5b4fc;
+}
+
+/* ── Required note (dark) ────────────────────────────────────────────────── */
+body.theme-dark .required-note {
+    color: var(--color-muted);
+}
+
+/* ── Breadcrumb ──────────────────────────────────────────────────────────── */
+body.theme-dark .page-breadcrumb .breadcrumb-link {
+    color: var(--color-muted);
+}
+
+body.theme-dark .page-breadcrumb .breadcrumb-item.active {
+    color: #818cf8;
+}

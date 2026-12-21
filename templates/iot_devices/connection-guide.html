@@ -1,0 +1,271 @@
+{% extends 'layouts/main-layout.html' %}
+{% load static %}
+
+{% block title %}Connection Guide | Asseto{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/pages/list-common.css' %}">
+<style>
+  .connection-guide-section-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #1f2937;
+    margin-bottom: 16px;
+  }
+  .device-guide-wrapper {
+    position: relative;
+    display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 12px;
+    padding-right: 48px;
+    border: 1px solid rgba(107, 114, 128, 0.25);
+    border-radius: 12px;
+    background: transparent;
+  }
+  .device-info-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.95);
+    color: #374151;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
+    padding: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+  }
+  .device-info-btn:hover {
+    color: #60a5fa;
+    background: #fff;
+  }
+  .device-guide-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 14px;
+    width: 240px;
+    max-width: 100%;
+    text-align: center;
+    background: #f9fafb;
+  }
+  .device-guide-card img {
+    width: 100%;
+    height: 160px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff;
+    margin-bottom: 10px;
+  }
+  .device-guide-card h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0;
+    color: #374151;
+  }
+  .coming-soon-note {
+    margin-top: 28px;
+    color: #6b7280;
+    font-size: 1.1rem;
+    font-weight: 500;
+    text-align: center;
+  }
+  @media (max-width: 576px) {
+    .device-guide-wrapper {
+      display: flex;
+      width: 100%;
+      max-width: 320px;
+      padding: 12px;
+      padding-right: 48px;
+    }
+    .device-guide-card {
+      width: 100%;
+    }
+    .device-guide-card img {
+      height: 140px;
+    }
+    .coming-soon-note {
+      font-size: 1rem;
+    }
+    .esp32-modal .modal-body {
+      padding: 1rem;
+    }
+  }
+  .esp32-modal .modal-content {
+    border-radius: 14px;
+    background: #1e293b;
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .esp32-modal .modal-header {
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding: 1.25rem 1.5rem;
+  }
+  .esp32-modal .modal-title {
+    font-weight: 700;
+    color: #fff;
+    font-size: 1.2rem;
+  }
+  .esp32-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+    opacity: 0.8;
+  }
+  .esp32-modal .modal-body {
+    padding: 1.5rem;
+  }
+  .esp32-info-section {
+    margin-bottom: 1.25rem;
+  }
+  .esp32-info-section:last-child {
+    margin-bottom: 0;
+  }
+  .esp32-info-section h6 {
+    font-weight: 700;
+    color: #fff;
+    font-size: 0.95rem;
+    margin-bottom: 0.6rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .esp32-info-section h6 i {
+    color: #60a5fa;
+    font-size: 1rem;
+  }
+  .esp32-info-section p,
+  .esp32-info-section li {
+    color: #fff;
+    font-size: 0.92rem;
+    line-height: 1.6;
+  }
+  .esp32-info-section ul {
+    margin-bottom: 0;
+    padding-left: 1.2rem;
+  }
+  .esp32-info-section li {
+    margin-bottom: 0.3rem;
+  }
+  .esp32-info-section li:last-child {
+    margin-bottom: 0;
+  }
+  .esp32-doc-link {
+    color: #93c5fd;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .esp32-doc-link:hover {
+    color: #bfdbfe;
+    text-decoration: underline;
+  }
+</style>
+{% endblock css %}
+
+{% block content %}
+<div class="list-page-header">
+  <div>
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb page-breadcrumb">
+        <li class="breadcrumb-item"><a href="/" class="breadcrumb-link">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'iot:devices_list' %}" class="breadcrumb-link">IoT</a></li>
+        <li class="breadcrumb-item active">Connection Guide</li>
+      </ol>
+    </nav>
+    <h1>Connection Guide</h1>
+    <p class="page-subtitle">Setup guides for supported IoT devices.</p>
+  </div>
+</div>
+
+<h2 class="connection-guide-section-title">Devices</h2>
+<div class="device-guide-wrapper">
+  <button type="button" class="device-info-btn" data-bs-toggle="modal" data-bs-target="#esp32DevKitModal" aria-label="View ESP32 DevKitM information">
+    <i class="bi bi-info-circle-fill"></i>
+  </button>
+  <div class="device-guide-card">
+    <img src="{% static 'images/iot_devices/esp32-DevKitM.jpg' %}" alt="ESP32 DevKitM">
+    <h3>ESP32 DevKitM</h3>
+  </div>
+</div>
+<p class="coming-soon-note"><i class="bi bi-info-circle me-1"></i>New devices are coming soon.</p>
+
+<div class="modal fade esp32-modal" id="esp32DevKitModal" tabindex="-1" aria-labelledby="esp32DevKitModalLabel" aria-hidden="true" data-preserve-content>
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="esp32DevKitModalLabel">ESP32 DevKitM</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="esp32-info-section">
+          <h6><i class="bi bi-info-circle"></i>Overview</h6>
+          <p class="mb-0">ESP32-DevKitM is a small-sized ESP32-based development board produced by Espressif. It is designed for prototyping, development, and evaluation of ESP32 applications, offering Wi-Fi and Bluetooth connectivity in a compact form factor.</p>
+        </div>
+
+        <div class="esp32-info-section">
+          <h6><i class="bi bi-stars"></i>Features</h6>
+          <ul>
+            <li>ESP32 module with integrated Wi-Fi and Bluetooth connectivity</li>
+            <li>Dual-core or single-core Xtensa LX6 microprocessor, depending on module variant</li>
+            <li>Rich peripheral interfaces including GPIO, SPI, I2C, UART, ADC, DAC, and PWM</li>
+            <li>On-board USB-to-UART bridge for programming and serial communication</li>
+            <li>Micro-USB port for power supply and debugging</li>
+            <li>Reset and Boot buttons for easy flashing and development</li>
+          </ul>
+        </div>
+
+        <div class="esp32-info-section">
+          <h6><i class="bi bi-cpu"></i>Technical Specifications</h6>
+          <ul>
+            <li><strong>Microcontroller:</strong> ESP32 series module</li>
+            <li><strong>Wireless Connectivity:</strong> Wi-Fi 802.11 b/g/n, Bluetooth v4.2 BR/EDR and BLE</li>
+            <li><strong>Operating Voltage:</strong> 3.3V</li>
+            <li><strong>Input Voltage:</strong> 5V via Micro-USB</li>
+            <li><strong>Flash:</strong> Typically 4 MB SPI flash (module dependent)</li>
+            <li><strong>GPIO:</strong> Multiple programmable GPIO pins exposed via headers</li>
+            <li><strong>Peripherals:</strong> ADC, DAC, touch sensors, SPI, I2C, I2S, UART, PWM</li>
+          </ul>
+        </div>
+
+        <div class="esp32-info-section">
+          <h6><i class="bi bi-diagram-3"></i>Use Cases</h6>
+          <ul>
+            <li>IoT sensor nodes and environmental monitoring</li>
+            <li>Smart home devices and automation controllers</li>
+            <li>Industrial monitoring and telemetry systems</li>
+            <li>Prototyping Wi-Fi/Bluetooth connected products</li>
+            <li>Educational projects and embedded systems learning</li>
+          </ul>
+        </div>
+
+        <div class="esp32-info-section">
+          <h6><i class="bi bi-journal-text"></i>Official Documentation</h6>
+          <p class="mb-0">
+            <a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/index.html" target="_blank" rel="noopener noreferrer" class="esp32-doc-link">
+              ESP32 DevKitC Documentation <i class="bi bi-box-arrow-up-right ms-1"></i>
+            </a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock content %}
+
+{% block script %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var modalEl = document.getElementById('esp32DevKitModal');
+    if (!modalEl || !window.bootstrap || !bootstrap.Modal) return;
+    modalEl.addEventListener('hidden.bs.modal', function () {
+      document.querySelectorAll('.modal-backdrop').forEach(function (el) { el.remove(); });
+      document.body.classList.remove('modal-open');
+      document.body.style.removeProperty('padding-right');
+      document.body.style.removeProperty('overflow');
+    });
+  });
+</script>
+{% endblock script %}

@@ -1,0 +1,106 @@
+{% load custom_filters %}
+{% load static %}
+
+{% for device in page_object %}
+<tr>
+  <td class="text-muted" style="font-size: 0.8rem;">
+    {{ page_object.start_index|add:forloop.counter0 }}
+  </td>
+
+  <td>
+    <div class="device-name-main">{{ device.name }}</div>
+  </td>
+
+  <td>
+    <span class="device-id-badge">{{ device.device_id }}</span>
+  </td>
+
+  <td>
+    {% if device.asset__name %}
+      <div class="device-asset-cell">
+        {% with img=asset_images|get_item:device.asset_id %}
+          <img class="device-asset-thumb"
+            src="{% if img %}{{ img.image.url }}{% else %}{% static 'images/No_Image.jpg' %}{% endif %}"
+            alt="{{ device.asset__name }}"
+            onerror="this.onerror=null;this.src='{% static 'images/No_Image.jpg' %}';">
+        {% endwith %}
+        <span>{{ device.asset__name }}</span>
+      </div>
+    {% else %}
+      <span class="text-muted">—</span>
+    {% endif %}
+  </td>
+
+  <td>
+    {% include 'iot_devices/device-pairing-status.html' with device_id=device.device_id is_paired=device.is_paired %}
+  </td>
+
+  <td class="text-muted" style="font-size: 0.8rem; white-space: nowrap;">
+    {{ device.created_at|date:"d M Y" }}
+  </td>
+
+  <td>
+    <div class="device-row-actions">
+      <a href="{% url 'iot:device_details' device.id %}"
+         class="device-action-btn"
+         title="View details"
+         id="device-details-{{ device.id }}">
+        <i class="bi bi-eye"></i>
+      </a>
+
+      <a href="{% url 'iot:edit_device' device.id %}"
+         class="device-action-btn"
+         title="Edit device">
+        <i class="bi bi-pencil"></i>
+      </a>
+
+      <button type="button"
+              class="device-action-btn danger"
+              title="Delete device"
+              id="device-delete-{{ device.id }}">
+        <i class="bi bi-trash3"></i>
+      </button>
+
+      <span id="device-pairing-actions-{{ device.device_id }}" class="d-inline-flex align-items-center gap-1"
+            data-pair-url="{% url 'iot:pair_device' device.device_id %}"
+            data-unpair-url="{% url 'iot:unpair_device' device.device_id %}">
+        {% if device.is_paired == 1 %}
+        <button type="button" class="btn btn-sm btn-primary py-0 px-2" disabled>
+          <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+          Pairing
+        </button>
+        {% elif device.is_paired != 2 %}
+        <form method="post" action="{% url 'iot:pair_device' device.device_id %}" class="d-inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-primary py-0 px-2"
+                  title="Mark device as pairing">
+            Pair
+          </button>
+        </form>
+        {% endif %}
+
+        {% if device.is_paired != 0 %}
+        <form method="post" action="{% url 'iot:unpair_device' device.device_id %}" class="d-inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-secondary py-0 px-2"
+                  title="Mark device as unpaired">
+            Unpair
+          </button>
+        </form>
+        {% endif %}
+      </span>
+    </div>
+  </td>
+</tr>
+{% empty %}
+<tr>
+  <td colspan="7">
+    <div class="table-empty-state">
+      <i class="bi bi-hdd-network"></i>
+      <p class="mb-0">No IoT devices found.<br>
+        <a href="{% url 'iot:add_device' %}" class="link-primary">Add your first device</a>
+      </p>
+    </div>
+  </td>
+</tr>
+{% endfor %}
