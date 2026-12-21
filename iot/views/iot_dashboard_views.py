@@ -1,6 +1,8 @@
 import json
+from uuid import UUID
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
+from django.db.models import Count, Q
 from django.views.decorators.http import require_POST, require_GET
 from django.contrib.auth.decorators import login_required
 from iot.models.dashboard_models import IotDashboard, IotWidget
@@ -17,6 +19,19 @@ def dashboard_create(request):
     name = request.POST.get("name", "New Dashboard").strip()
     if not name:
         name = "New Dashboard"
+    # Purge this user's never-saved drafts so at most one draft row exists.
+    draft_ids = list(
+        IotDashboard.objects.filter(
+            created_by=request.user,
+            is_deleted=False,
+            is_published=False,
+        )
+        .annotate(wc=Count("widgets"))
+        .filter(wc=0)
+        .values_list("id", flat=True)
+    )
+    if draft_ids:
+        IotDashboard.objects.filter(id__in=draft_ids).delete()
     dashboard = IotDashboard.objects.create(
         organization=org,
         name=name,
@@ -66,8 +81,10 @@ def dashboard_delete(request, id):
     dashboard = get_object_or_404(IotDashboard, id=id, organization=org, is_deleted=False)
     dashboard.is_deleted = True
     dashboard.save()
-    # Redirect to some dashboard or home
-    first_dashboard = IotDashboard.objects.filter(organization=org, is_deleted=False).first()
+    # Redirect to a visible (published) dashboard or home
+    first_dashboard = IotDashboard.objects.filter(
+        organization=org, is_deleted=False, is_published=True
+    ).first()
     if first_dashboard:
         return redirect("iot:dashboard_detail", id=first_dashboard.id)
     return redirect("authentication:index")
@@ -76,8 +93,33 @@ def dashboard_delete(request, id):
 @require_GET
 def dashboard_list_sidebar(request):
     org = get_user_org(request.user)
-    dashboards = IotDashboard.objects.filter(organization=org, is_deleted=False).order_by("-created_at")
-    return render(request, "iot_dashboard/partials/sidebar_dashboard_list.html", {"dashboards": dashboards})
+    # The dashboard currently open in the builder (drafts stay visible there).
+    current_id = request.GET.get("current") or None
+    try:
+        current_uuid = UUID(current_id) if current_id else None
+    except (ValueError, AttributeError, TypeError):
+        current_uuid = None
+
+    visible = Q(is_published=True)
+    if current_uuid:
+        visible |= Q(id=current_uuid)
+
+    dashboards = (
+        IotDashboard.objects.filter(organization=org, is_deleted=False)
+        .filter(visible)
+        .order_by("-created_at")
+    )
+    layout = request.GET.get("layout")
+    template_name = (
+        "iot_dashboard/partials/dashboard_tabs_items.html"
+        if layout == "tabs"
+        else "iot_dashboard/partials/sidebar_dashboard_list.html"
+    )
+    return render(
+        request,
+        template_name,
+        {"dashboards": dashboards, "current_dashboard_id": current_uuid},
+    )
 
 @login_required
 @require_POST
@@ -168,6 +210,14 @@ def save_layout(request, id):
 
             config = {"color": color, "refresh_interval": refresh}
 
+            # Widget-specific options (unit, min/max, time range, etc.)
+            extra_config = item.get("config") or {}
+            if isinstance(extra_config, dict):
+                for key in ("unit", "min", "max", "time_range",
+                            "row_limit", "severity", "max_alerts"):
+                    if key in extra_config and extra_config[key] not in (None, ""):
+                        config[key] = str(extra_config[key])[:100]
+
             is_temp = client_id.startswith("tmp_")
 
             if is_temp:
@@ -214,6 +264,12 @@ def save_layout(request, id):
 
         # Delete widgets that were removed from the canvas (exist in DB but not in payload)
         IotWidget.objects.filter(dashboard=dashboard).exclude(id__in=canvas_real_ids).delete()
+
+        # First successful save publishes the dashboard (visible in sidebar,
+        # no longer eligible for draft purge).
+        if canvas_real_ids and not dashboard.is_published:
+            dashboard.is_published = True
+            dashboard.save(update_fields=["is_published", "updated_at"])
 
         return JsonResponse({"status": "success", "id_map": id_map})
     except Exception as e:

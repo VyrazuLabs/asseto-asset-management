@@ -1,0 +1,9 @@
+{% for db in dashboards %}
+<a href="{% url 'iot:dashboard_detail' db.id %}"
+   class="dashboard-tab-pill {% if current_dashboard_id and current_dashboard_id == db.id %}active{% endif %}"
+   title="{{ db.name }}">
+    <i class="bi bi-broadcast-pin"></i>
+    <span class="dashboard-tab-label">{{ db.name }}</span>
+</a>
+{% endfor %}
+

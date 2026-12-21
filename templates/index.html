@@ -10,16 +10,7 @@
 
 {% block content %}
 <div class="page-heading">
-    <div class="d-flex justify-content-between align-items-center">
-        <h3>{{ trans.dashboard }}</h3>
-        <form method="POST" action="{% url 'iot:dashboard_create' %}" class="d-inline">
-            {% csrf_token %}
-            <input type="hidden" name="name" value="New Dashboard">
-            <button type="submit" class="btn-register">
-                <i class="bi bi-plus-lg"></i> Create IoT Dashboard
-            </button>
-        </form>
-    </div>
+    {% include "iot_dashboard/partials/dashboard_tabbar.html" with show_create_btn=True %}
 </div>
 
 <div class="page-content">

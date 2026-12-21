@@ -18,6 +18,27 @@ const chartInstances = {};     // widgetId → Chart.js instance
 const CSRF     = () => document.getElementById('csrf-token').value;
 const DASH_ID  = () => document.getElementById('dashboard-id').value;
 
+// ─── Unsaved-changes indicator ───────────────────────────────────────────────
+let trackDirty = false;   // enabled after initial load so setup events don't count
+let isDirty    = false;
+
+function setUnsavedChanges(state) {
+    isDirty = state;
+    document.getElementById('unsaved-badge')?.classList.toggle('show', state);
+}
+
+function markUnsaved() {
+    if (trackDirty && !isDirty) setUnsavedChanges(true);
+}
+
+// Warn before reload/tab-close while there are unsaved layout changes
+window.addEventListener('beforeunload', (e) => {
+    if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
+
 // Widget type definitions
 const WIDGET_DEFS = {
     line_chart:  { label: 'Line Chart',    icon: 'bi-graph-up',        defaultW: 6, defaultH: 4 },
@@ -43,24 +64,45 @@ document.addEventListener('DOMContentLoaded', function () {
         resizable: { handles: 'se,sw,ne,nw,e,w,n,s' },
     });
 
-    // 2. Render existing widgets
-    document.querySelectorAll('.grid-stack-item').forEach(el => renderWidgetChart(el));
+    // 2. Render existing widgets (a chart failure must not break the rest of init)
+    document.querySelectorAll('.grid-stack-item').forEach(el => {
+        try { renderWidgetChart(el); } catch (err) { console.error('Widget render failed:', err); }
+    });
+
+    // 2b. Re-fit ApexCharts when a widget is resized on the grid
+    grid.on('resizestop', (event, el) => {
+        const chart = el && chartInstances[el.dataset.widgetId];
+        if (chart && typeof chart.windowResize === 'function') chart.windowResize();
+    });
+
+    // 2c. Widget added / moved / resized / removed on the grid → unsaved
+    grid.on('change', () => markUnsaved());
+
+    // 2d. Start tracking unsaved changes (no grid mutations happen during setup)
+    trackDirty = true;
 
     // 3. Wire left panel tile clicks
     document.querySelectorAll('.db-widget-tile').forEach(tile => {
         tile.addEventListener('click', () => addWidgetToCanvas(tile.dataset.type));
     });
 
-    // 4. New Widget button also picks first type
-    document.getElementById('new-widget-btn')?.addEventListener('click', () => {
-        addWidgetToCanvas('line_chart');
+    // 4. "+ Add Widget" button & empty state → open widget catalog drawer
+    document.getElementById('add-widget-btn')?.addEventListener('click', () => {
+        openDrawer('catalog');
+    });
+    document.getElementById('empty-state-msg')?.addEventListener('click', () => {
+        openDrawer('catalog');
     });
 
     // 5. Save Layout
     document.getElementById('save-layout-btn').addEventListener('click', saveLayout);
 
-    // 6. Settings panel close
-    document.getElementById('settings-close-btn').addEventListener('click', closeSettingsPanel);
+    // 6. Drawer close & back buttons
+    document.getElementById('catalog-close-btn')?.addEventListener('click', closeDrawer);
+    document.getElementById('settings-close-btn')?.addEventListener('click', closeDrawer);
+    document.getElementById('settings-back-btn')?.addEventListener('click', () => {
+        setDrawerMode('catalog');
+    });
 
     // 7. Dashboard rename on blur
     const nameInput = document.getElementById('dashboard-name-input');
@@ -110,9 +152,11 @@ document.addEventListener('DOMContentLoaded', function () {
             // Live preview on selected widget
             if (selectedWidgetEl) {
                 const color = this.dataset.color;
+                const changed = selectedWidgetEl.dataset.color !== color;
                 selectedWidgetEl.querySelector('.widget-card').style.borderTopColor = color;
                 selectedWidgetEl.dataset.color = color;
                 rerenderChart(selectedWidgetEl);
+                if (changed) markUnsaved();
             }
         });
     });
@@ -259,6 +303,10 @@ function selectWidget(el) {
         });
     }
 
+    // Widget-type-specific options: show only the groups valid for this type
+    applyTypeSpecificVisibility(el.dataset.type || '');
+    populateTypeSpecificFields(el);
+
     // Pre-select telemetry key in dropdowns if already set
     const cfgAsset  = document.getElementById('cfg-asset');
     const cfgDevice = document.getElementById('cfg-device');
@@ -281,18 +329,89 @@ function selectWidget(el) {
     openSettingsPanel();
 }
 
-// ─── Open / Close right panel ─────────────────────────────────────────────────
+// ─── Widget-type-specific settings visibility ────────────────────────────────
+// Groups in the settings panel declare data-for-types="type_a,type_b".
+// Only the groups matching the selected widget type are shown.
+function applyTypeSpecificVisibility(type) {
+    document.querySelectorAll('[data-for-types]').forEach(group => {
+        const types = (group.dataset.forTypes || '')
+            .split(',')
+            .map(t => t.trim())
+            .filter(Boolean);
+        group.style.display = types.includes(type) ? '' : 'none';
+    });
+
+    const badge = document.getElementById('settings-widget-type-badge');
+    if (badge) {
+        const label = (WIDGET_DEFS[type] && WIDGET_DEFS[type].label) || type || '';
+        badge.textContent = label;
+        badge.style.display = label ? '' : 'none';
+    }
+}
+
+// Load widget-specific values (stored on the element's dataset) into the form
+function populateTypeSpecificFields(el) {
+    const setVal = (id, value, fallback) => {
+        const node = document.getElementById(id);
+        if (node) node.value = (value !== undefined && value !== null && value !== '') ? value : fallback;
+    };
+
+    setVal('cfg-unit',       el.dataset.unit,       '');
+    setVal('cfg-min',        el.dataset.min,        '0');
+    setVal('cfg-max',        el.dataset.max,        '100');
+    setVal('cfg-time-range', el.dataset.timeRange,  '1h');
+    setVal('cfg-row-limit',  el.dataset.rowLimit,   '10');
+    setVal('cfg-severity',   el.dataset.severity,   'all');
+    setVal('cfg-max-alerts', el.dataset.maxAlerts,  '5');
+}
+
+// Is this form field inside a group that is currently visible for the type?
+function isTypeSpecificFieldVisible(node) {
+    const group = node.closest('[data-for-types]');
+    return !group || group.style.display !== 'none';
+}
+
+// Widget-specific fields that should be persisted with the widget
+const TYPE_SPECIFIC_FIELDS = [
+    { datasetKey: 'unit',       elementId: 'cfg-unit',       configKey: 'unit' },
+    { datasetKey: 'min',        elementId: 'cfg-min',        configKey: 'min' },
+    { datasetKey: 'max',        elementId: 'cfg-max',        configKey: 'max' },
+    { datasetKey: 'timeRange',  elementId: 'cfg-time-range', configKey: 'time_range' },
+    { datasetKey: 'rowLimit',   elementId: 'cfg-row-limit',  configKey: 'row_limit' },
+    { datasetKey: 'severity',   elementId: 'cfg-severity',   configKey: 'severity' },
+    { datasetKey: 'maxAlerts',  elementId: 'cfg-max-alerts', configKey: 'max_alerts' },
+];
+
+// ─── Open / Close right drawer ────────────────────────────────────────────────
+function setDrawerMode(mode) {
+    const panel = document.getElementById('db-right-panel');
+    if (!panel) return;
+    panel.classList.toggle('mode-catalog', mode === 'catalog');
+    panel.classList.toggle('mode-settings', mode === 'settings');
+}
+
+function openDrawer(mode) {
+    const panel = document.getElementById('db-right-panel');
+    if (!panel) return;
+    panel.classList.add('open');
+    setDrawerMode(mode || 'catalog');
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+
+function closeDrawer() {
+    const panel = document.getElementById('db-right-panel');
+    if (panel) panel.classList.remove('open');
+    if (selectedWidgetEl) selectedWidgetEl.classList.remove('selected');
+    selectedWidgetEl = null;
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+
 function openSettingsPanel() {
-    document.getElementById('db-right-panel').classList.add('open');
-    document.getElementById('no-selection-msg').style.display  = 'none';
-    document.getElementById('settings-form-body').style.display = 'flex';
-    document.getElementById('settings-form-body').style.flexDirection = 'column';
+    openDrawer('settings');
 }
 
 function closeSettingsPanel() {
-    document.getElementById('db-right-panel').classList.remove('open');
-    if (selectedWidgetEl) selectedWidgetEl.classList.remove('selected');
-    selectedWidgetEl = null;
+    closeDrawer();
 }
 
 // ─── Apply settings to the selected widget ────────────────────────────────────
@@ -312,6 +431,26 @@ function applySettings() {
     selectedWidgetEl.dataset.refresh = refresh;
     if (telemetryKeyId) selectedWidgetEl.dataset.telemetryKey = telemetryKeyId;
 
+    // Data source labels — shown as the Sensor Table columns
+    const captureLabel = (id, dsIdKey, dsNameKey) => {
+        const sel = document.getElementById(id);
+        if (sel && sel.value) {
+            selectedWidgetEl.dataset[dsIdKey]   = sel.value;
+            selectedWidgetEl.dataset[dsNameKey] = sel.selectedOptions[0]?.text || '';
+        }
+    };
+    captureLabel('cfg-asset',        'assetId',    'assetName');
+    captureLabel('cfg-device',       'deviceId',   'deviceName');
+    captureLabel('cfg-telemetry-key','telemetryKey','sensorName');
+
+    // Widget-specific fields — only the ones visible for this widget type
+    TYPE_SPECIFIC_FIELDS.forEach(({ datasetKey, elementId }) => {
+        const node = document.getElementById(elementId);
+        if (node && isTypeSpecificFieldVisible(node)) {
+            selectedWidgetEl.dataset[datasetKey] = node.value;
+        }
+    });
+
     // Update visible title
     const titleEl = selectedWidgetEl.querySelector('.widget-title');
     if (titleEl) titleEl.textContent = title;
@@ -328,12 +467,13 @@ function applySettings() {
     // Re-render chart with new color
     rerenderChart(selectedWidgetEl);
 
+    markUnsaved();
     showToast('Widget updated — remember to Save Layout!', '#6366f1');
 }
 
 // ─── Delete widget ─────────────────────────────────────────────────────────────
 function deleteWidget(id) {
-    if (!confirm('Remove this widget from the dashboard?')) return;
+    if (!confirm('Remove this widget from the dashboard?\n(Changes are applied after you click Save Layout)')) return;
 
     const el = document.querySelector(`.grid-stack-item[data-widget-id="${id}"]`);
     if (!el) return;
@@ -346,15 +486,11 @@ function deleteWidget(id) {
         delete chartInstances[id];
     }
 
+    // Removed from canvas only — save_layout() deletes it server-side
+    // when the layout is saved (widgets missing from the payload are dropped).
     grid.removeWidget(el);
-
-    // If it was a saved widget (not tmp_*), mark for deletion
-    if (!id.startsWith('tmp_')) {
-        fetch(`/iot/dashboards/widget/${id}/delete/`, {
-            method: 'POST',
-            headers: { 'X-CSRFToken': CSRF() }
-        });
-    }
+    markUnsaved();
+    showToast('Widget removed — remember to Save Layout!', '#f59e0b');
 
     // Show empty state if no widgets left
     if (grid.engine.nodes.length === 0) {
@@ -365,14 +501,20 @@ function deleteWidget(id) {
 // ─── Save Layout — bulk upsert all widgets ────────────────────────────────────
 function saveLayout() {
     const nodes = grid.engine.nodes;
-    if (nodes.length === 0) {
+    if (nodes.length === 0 && !isDirty) {
         showToast('No widgets to save.', '#f59e0b');
         return;
     }
+    // Empty payload + dirty state = user deleted everything → persist the wipe
+    // (save_layout drops any DB widget missing from the payload).
 
     // Collect all widget data
     const payload = nodes.map(n => {
         const el = n.el;
+        const config = {};
+        TYPE_SPECIFIC_FIELDS.forEach(({ datasetKey, configKey }) => {
+            if (el.dataset[datasetKey] !== undefined) config[configKey] = el.dataset[datasetKey];
+        });
         return {
             id:              el.dataset.widgetId,      // tmp_x or real UUID
             widget_type:     el.dataset.type,
@@ -380,6 +522,7 @@ function saveLayout() {
             telemetry_key:   el.dataset.telemetryKey || null,
             color:           el.dataset.color   || '#6366f1',
             refresh_interval: el.dataset.refresh || '30',
+            config:          config,
             x: n.x,
             y: n.y,
             w: n.w,
@@ -423,6 +566,7 @@ function saveLayout() {
                 });
             }
             showToast('Layout saved successfully!', '#10b981');
+            setUnsavedChanges(false);
             // Reload sidebar list
             document.body.dispatchEvent(new Event('dashboardListChanged'));
         } else {
@@ -503,6 +647,7 @@ function renderWidgetChart(el) {
 
     const container = el.querySelector('.widget-chart-container');
     if (!container) return;
+    container.classList.remove('align-top');
 
     // Destroy old chart
     if (chartInstances[id]) {
@@ -520,14 +665,29 @@ function renderWidgetChart(el) {
     }
 
     if (type === 'table') {
+        container.classList.add('align-top');
+        const cell = v => escHtml(v || '—');
+        const th = (label, align) =>
+            `<th style="padding:4px 6px;text-align:${align};color:#94a3b8;white-space:nowrap">${label}</th>`;
+        const td = (value, align) =>
+            `<td style="padding:4px 6px;text-align:${align}">${cell(value)}</td>`;
         container.innerHTML = `
-            <table style="width:100%;font-size:0.78rem;border-collapse:collapse">
+            <table style="width:100%;font-size:0.75rem;border-collapse:collapse">
                 <thead><tr style="border-bottom:1px solid #e2e8f0">
-                    <th style="padding:4px 8px;text-align:left;color:#94a3b8">Time</th>
-                    <th style="padding:4px 8px;text-align:right;color:#94a3b8">Value</th>
+                    ${th('Asset', 'left')}
+                    ${th('Device', 'left')}
+                    ${th('Sensor', 'left')}
+                    ${th('Time', 'left')}
+                    ${th('Value', 'right')}
                 </tr></thead>
                 <tbody>
-                    <tr><td style="padding:4px 8px">—</td><td style="padding:4px 8px;text-align:right">—</td></tr>
+                    <tr>
+                        ${td(el.dataset.assetName, 'left')}
+                        ${td(el.dataset.deviceName, 'left')}
+                        ${td(el.dataset.sensorName, 'left')}
+                        ${td('', 'left')}
+                        ${td('', 'right')}
+                    </tr>
                 </tbody>
             </table>`;
         return;
@@ -542,63 +702,115 @@ function renderWidgetChart(el) {
         return;
     }
 
-    // Chart.js for line_chart, bar_chart, gauge
-    const canvas = document.createElement('canvas');
-    canvas.className = 'widget-canvas';
+    // ApexCharts for line_chart, bar_chart, gauge
     container.innerHTML = '';
-    container.appendChild(canvas);
 
-    const isGauge = type === 'gauge';
-    const chartType = type === 'line_chart' ? 'line' : (type === 'bar_chart' ? 'bar' : 'doughnut');
-
-    const sampleData = isGauge
-        ? [65, 35]
-        : [14, 28, 19, 37, 22, 45, 31];
-
-    const sampleLabels = isGauge
-        ? ['Value', 'Remaining']
-        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-    const cfg = {
-        type: chartType,
-        data: {
-            labels: sampleLabels,
-            datasets: [{
-                label: el.dataset.title || 'Sensor',
-                data: sampleData,
-                backgroundColor: isGauge
-                    ? [color, '#e2e8f0']
-                    : (chartType === 'bar' ? color + 'cc' : 'transparent'),
-                borderColor: color,
-                borderWidth: isGauge ? 0 : 2,
-                fill: false,
-                tension: 0.4,
-                pointRadius: 3,
-                pointBackgroundColor: color,
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: { duration: 400 },
-            plugins: {
-                legend: { display: false },
-            },
-            scales: isGauge ? {} : {
-                x: { grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, color: '#94a3b8' } },
-                y: { grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, color: '#94a3b8' } },
-            }
-        }
-    };
-
-    if (isGauge) {
-        cfg.options.rotation      = -90;
-        cfg.options.circumference = 180;
-        cfg.options.cutout        = '75%';
-        delete cfg.options.scales;
+    if (typeof ApexCharts === 'undefined') {
+        container.innerHTML =
+            '<div style="font-size:.72rem;color:#94a3b8;text-align:center">Chart library not loaded</div>';
+        return;
     }
 
-    chartInstances[id] = new Chart(canvas, cfg);
+    const isGauge = type === 'gauge';
+    const isBar   = type === 'bar_chart';
+    const dark    = document.body.classList.contains('theme-dark');
+    const themeMode  = dark ? 'dark' : 'light';
+    const gridColor  = dark ? 'rgba(148,163,184,0.15)' : '#f1f5f9';
+    const trackColor = dark ? '#2D2D44' : '#e2e8f0';
+    const labelColor = '#94a3b8';
+
+    const sampleData   = [14, 28, 19, 37, 22, 45, 31];
+    const sampleLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    let options;
+
+    if (isGauge) {
+        // Range from widget settings (data-min / data-max)
+        const gMin = parseFloat(el.dataset.min);
+        const gMax = parseFloat(el.dataset.max);
+        const min  = Number.isFinite(gMin) ? gMin : 0;
+        const max  = Number.isFinite(gMax) && gMax > min ? gMax : 100;
+        const raw  = min + (max - min) * 0.65;              // sample reading
+        const pct  = ((raw - min) / (max - min)) * 100;
+        const unit = el.dataset.unit || '';
+        const shown = Number.isInteger(raw) ? raw : raw.toFixed(1);
+
+        options = {
+            series: [pct],
+            chart: {
+                type: 'radialBar',
+                height: '100%',
+                autoSize: true,
+                toolbar: { show: false },
+                background: 'transparent',
+                animations: { animateGrow: true, easing: 'easeinout', speed: 500 },
+            },
+            plotOptions: {
+                radialBar: {
+                    startAngle: -90,
+                    endAngle: 90,
+                    hollow: { size: '58%', background: 'transparent' },
+                    track: { background: trackColor, strokeWidth: '92%', margin: 0 },
+                    dataLabels: {
+                        name: { show: false },
+                        value: {
+                            show: true,
+                            fontSize: '19px',
+                            fontWeight: 700,
+                            color: color,
+                            offsetY: 4,
+                            formatter: () => unit ? `${shown} ${unit}` : String(shown),
+                        },
+                    },
+                },
+            },
+            labels: [''],
+            colors: [color],
+            theme: { mode: themeMode },
+            tooltip: { theme: themeMode },
+        };
+    } else {
+        options = {
+            chart: {
+                type: isBar ? 'bar' : 'area',
+                height: '100%',
+                autoSize: true,
+                toolbar: { show: false },
+                background: 'transparent',
+                zoom: { enabled: false },
+                animations: { easing: 'easeinout', speed: 450 },
+                fontFamily: 'inherit',
+            },
+            series: [{ name: el.dataset.title || 'Sensor', data: sampleData }],
+            colors: [color],
+            dataLabels: { enabled: false },
+            stroke: isBar ? { width: 0 } : { curve: 'smooth', width: 2.5 },
+            fill: {
+                type: 'gradient',
+                gradient: isBar
+                    ? { shade: 'dark', opacityFrom: 0.9, opacityTo: 0.35 }
+                    : { shadeIntensity: 1, opacityFrom: 0.38, opacityTo: 0.02, stops: [0, 85, 100] },
+            },
+            plotOptions: isBar ? { bar: { borderRadius: 4, columnWidth: '55%' } } : {},
+            grid: { borderColor: gridColor, strokeDashArray: 3, padding: { left: 2, right: 6, top: 0 } },
+            xaxis: {
+                categories: sampleLabels,
+                labels: { style: { fontSize: '9px', colors: labelColor } },
+                axisBorder: { show: false },
+                axisTicks: { show: false },
+                crosshairs: { show: false },
+            },
+            yaxis: { labels: { show: false }, forceNiceScale: true },
+            legend: { show: false },
+            markers: { size: 0, hover: { size: 5 } },
+            theme: { mode: themeMode },
+            tooltip: { theme: themeMode },
+        };
+    }
+
+    const chart = new ApexCharts(container, options);
+    chartInstances[id] = chart;
+    chart.render();
 }
 
 function rerenderChart(el) {

@@ -1,0 +1,136 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/pages/dashboard-tabs.css' %}">
+
+<div class="dashboard-tabbar-header">
+    <div class="dashboard-tabs-outer">
+        <div class="dashboard-tabs-shell" id="dashboard-tabs-shell">
+            <button type="button"
+                    class="dashboard-tab-arrow dashboard-tab-arrow-left"
+                    id="dashboard-tab-prev"
+                    aria-label="Scroll dashboards left"
+                    title="Scroll left">
+                <i class="bi bi-chevron-left"></i>
+            </button>
+
+            <div class="dashboard-tabs-scroll" id="dashboard-tabs-scroll" role="tablist" aria-label="Dashboards">
+                <a href="/"
+                   class="dashboard-tab-pill {% if not dashboard %}active{% endif %}"
+                   title="{{ trans.dashboard|default:'Dashboard' }}">
+                    <i class="bi bi-grid-1x2"></i>
+                    <span class="dashboard-tab-label">{{ trans.dashboard|default:"Dashboard" }}</span>
+                </a>
+
+                <span id="iot-dashboard-tabs-slot"
+                      class="dashboard-tabs-slot"
+                      hx-get="{% url 'iot:dashboard_list_sidebar' %}?layout=tabs{% if dashboard %}&current={{ dashboard.id }}{% endif %}"
+                      hx-trigger="load, dashboardListChanged from:body"
+                      hx-swap="innerHTML"></span>
+            </div>
+
+            <button type="button"
+                    class="dashboard-tab-arrow dashboard-tab-arrow-right"
+                    id="dashboard-tab-next"
+                    aria-label="Scroll dashboards right"
+                    title="Scroll right">
+                <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="dashboard-tabbar-actions">
+        {% if edit_url %}
+        <a href="{{ edit_url }}" class="btn-edit-dashboard">
+            <i class="bi bi-pencil-square me-1"></i> Edit Layout
+        </a>
+        {% elif edit_btn_id %}
+        <button type="button" class="btn-register" id="{{ edit_btn_id }}">
+            <i class="bi bi-pencil"></i> Edit Layout
+        </button>
+        {% endif %}
+
+        {% if show_create_btn %}
+        <form method="POST" action="{% url 'iot:dashboard_create' %}" class="d-inline"
+              onsubmit="return promptDashboardName(this)">
+            {% csrf_token %}
+            <input type="hidden" name="name" value="New Dashboard">
+            <button type="submit" class="btn-register">
+                <i class="bi bi-plus-lg"></i> Create IoT Dashboard
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if show_create_btn %}
+<script>
+    function promptDashboardName(form) {
+        const name = prompt('Dashboard name:', 'New Dashboard');
+        if (name === null) return false;
+        const cleaned = name.trim();
+        form.querySelector('[name="name"]').value = cleaned || 'New Dashboard';
+        return true;
+    }
+</script>
+{% endif %}
+
+<script>
+    (function () {
+        const shell = document.getElementById('dashboard-tabs-shell');
+        const scroller = document.getElementById('dashboard-tabs-scroll');
+        const prevBtn = document.getElementById('dashboard-tab-prev');
+        const nextBtn = document.getElementById('dashboard-tab-next');
+        if (!shell || !scroller || !prevBtn || !nextBtn) return;
+
+        function updateScrollState() {
+            const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+            const isOverflowing = maxScroll > 2;
+            const canLeft = isOverflowing && scroller.scrollLeft > 2;
+            const canRight = isOverflowing && scroller.scrollLeft < maxScroll - 2;
+
+            shell.classList.toggle('is-overflowing', isOverflowing);
+            shell.classList.toggle('can-scroll-left', canLeft);
+            shell.classList.toggle('can-scroll-right', canRight);
+        }
+
+        function scrollActiveIntoView() {
+            const activeTab = scroller.querySelector('.dashboard-tab-pill.active');
+            if (activeTab) {
+                activeTab.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+            }
+        }
+
+        prevBtn.addEventListener('click', function () {
+            scroller.scrollBy({ left: -220, behavior: 'smooth' });
+        });
+
+        nextBtn.addEventListener('click', function () {
+            scroller.scrollBy({ left: 220, behavior: 'smooth' });
+        });
+
+        scroller.addEventListener('wheel', function (e) {
+            if (scroller.scrollWidth > scroller.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.preventDefault();
+                scroller.scrollLeft += e.deltaY;
+            }
+        }, { passive: false });
+
+        scroller.addEventListener('scroll', updateScrollState, { passive: true });
+        window.addEventListener('resize', updateScrollState);
+
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(updateScrollState).observe(scroller);
+        }
+
+        document.body.addEventListener('htmx:afterSwap', function (evt) {
+            if (evt.target && evt.target.id === 'iot-dashboard-tabs-slot') {
+                requestAnimationFrame(function () {
+                    updateScrollState();
+                    scrollActiveIntoView();
+                });
+            }
+        });
+
+        updateScrollState();
+    })();
+</script>
+

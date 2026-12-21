@@ -63,7 +63,8 @@
         min-height: 0;
         position: relative;
     }
-    .iot-widget-chart-area canvas {
+    .iot-widget-chart-area canvas,
+    .iot-widget-chart-area > div {
         width: 100% !important;
         height: 100% !important;
         position: absolute;
@@ -112,12 +113,8 @@
 
 {% block content %}
 <div class="page-heading">
-    <div class="d-flex justify-content-between align-items-center">
-        <h3>{{ dashboard.name }}</h3>
-        <a href="{% url 'iot:dashboard_detail' dashboard.id %}" class="btn-edit-dashboard">
-            <i class="bi bi-pencil-square me-1"></i> Edit Layout
-        </a>
-    </div>
+    {% url 'iot:dashboard_detail' dashboard.id as edit_dashboard_url %}
+    {% include "iot_dashboard/partials/dashboard_tabbar.html" with edit_url=edit_dashboard_url show_create_btn=True %}
 </div>
 
 <div class="page-content">
@@ -155,10 +152,34 @@
                 </div>
                 {% if widget.widget_type == 'line_chart' or widget.widget_type == 'bar_chart' or widget.widget_type == 'gauge' %}
                 <div class="iot-widget-chart-area">
-                    <canvas class="iot-chart-canvas"
+                    <div class="iot-chart-canvas"
                             data-type="{{ widget.widget_type }}"
                             data-color="{{ widget.config.color|default:'#6366f1' }}"
-                            data-title="{{ widget.title }}"></canvas>
+                            data-title="{{ widget.title }}"></div>
+                </div>
+                {% endif %}
+                {% if widget.widget_type == 'table' %}
+                <div class="iot-widget-chart-area" style="overflow:auto">
+                    <table class="table table-sm mb-0" style="font-size:0.78rem">
+                        <thead>
+                            <tr style="border-bottom:1px solid rgba(148,163,184,.35)">
+                                <th style="color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-size:.68rem">Asset</th>
+                                <th style="color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-size:.68rem">Device</th>
+                                <th style="color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-size:.68rem">Sensor</th>
+                                <th style="color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-size:.68rem">Time</th>
+                                <th class="text-end" style="color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;font-size:.68rem">Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>{{ widget.telemetry_key.device.asset.name|default:"—" }}</td>
+                                <td>{{ widget.telemetry_key.device.name|default:"—" }}</td>
+                                <td>{{ widget.telemetry_key.key_name|default:"—" }}</td>
+                                <td>—</td>
+                                <td class="text-end">—</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
                 {% endif %}
             </div>
@@ -176,59 +197,101 @@
 {% endblock content %}
 
 {% block script %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('.iot-chart-canvas').forEach(canvas => {
-        const type = canvas.dataset.type;
-        const color = canvas.dataset.color || '#6366f1';
-        const title = canvas.dataset.title || 'Sensor';
+    const dark       = document.body.classList.contains('theme-dark');
+    const themeMode  = dark ? 'dark' : 'light';
+    const gridColor  = dark ? 'rgba(148,163,184,0.15)' : '#f1f5f9';
+    const trackColor = dark ? '#2D2D44' : '#e2e8f0';
+    const labelColor = '#94a3b8';
+
+    const sampleData   = [14, 28, 19, 37, 22, 45, 31];
+    const sampleLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    document.querySelectorAll('.iot-chart-canvas').forEach(el => {
+        const type  = el.dataset.type;
+        const color = el.dataset.color || '#6366f1';
 
         const isGauge = type === 'gauge';
-        const isLine = type === 'line_chart';
-        const chartType = isLine ? 'line' : (type === 'bar_chart' ? 'bar' : 'doughnut');
-
-        const sampleData = isGauge ? [65, 35] : [14, 28, 19, 37, 22, 45, 31];
-        const sampleLabels = isGauge ? ['Value', 'Remaining'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-        const cfg = {
-            type: chartType,
-            data: {
-                labels: sampleLabels,
-                datasets: [{
-                    label: title,
-                    data: sampleData,
-                    backgroundColor: isGauge
-                        ? [color, '#e2e8f0']
-                        : (chartType === 'bar' ? color + 'cc' : 'transparent'),
-                    borderColor: color,
-                    borderWidth: isGauge ? 0 : 2,
-                    fill: false,
-                    tension: 0.4,
-                    pointRadius: 0,
-                    pointBackgroundColor: color,
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 400 },
-                plugins: { legend: { display: false } },
-                scales: isGauge ? {} : {
-                    x: { display: false },
-                    y: { display: false },
-                }
-            }
-        };
+        const isBar   = type === 'bar_chart';
+        let options;
 
         if (isGauge) {
-            cfg.options.rotation = -90;
-            cfg.options.circumference = 180;
-            cfg.options.cutout = '75%';
-            delete cfg.options.scales;
+            options = {
+                series: [65],
+                chart: {
+                    type: 'radialBar',
+                    height: '100%',
+                    autoSize: true,
+                    toolbar: { show: false },
+                    background: 'transparent',
+                    animations: { animateGrow: true, easing: 'easeinout', speed: 500 },
+                },
+                plotOptions: {
+                    radialBar: {
+                        startAngle: -90,
+                        endAngle: 90,
+                        hollow: { size: '58%', background: 'transparent' },
+                        track: { background: trackColor, strokeWidth: '92%', margin: 0 },
+                        dataLabels: {
+                            name: { show: false },
+                            value: {
+                                show: true,
+                                fontSize: '19px',
+                                fontWeight: 700,
+                                color: color,
+                                offsetY: 4,
+                                formatter: () => '65',
+                            },
+                        },
+                    },
+                },
+                labels: [''],
+                colors: [color],
+                theme: { mode: themeMode },
+                tooltip: { theme: themeMode },
+            };
+        } else {
+            options = {
+                chart: {
+                    type: isBar ? 'bar' : 'area',
+                    height: '100%',
+                    autoSize: true,
+                    toolbar: { show: false },
+                    background: 'transparent',
+                    zoom: { enabled: false },
+                    animations: { easing: 'easeinout', speed: 450 },
+                    fontFamily: 'inherit',
+                },
+                series: [{ name: el.dataset.title || 'Sensor', data: sampleData }],
+                colors: [color],
+                dataLabels: { enabled: false },
+                stroke: isBar ? { width: 0 } : { curve: 'smooth', width: 2.5 },
+                fill: {
+                    type: 'gradient',
+                    gradient: isBar
+                        ? { shade: 'dark', opacityFrom: 0.9, opacityTo: 0.35 }
+                        : { shadeIntensity: 1, opacityFrom: 0.38, opacityTo: 0.02, stops: [0, 85, 100] },
+                },
+                plotOptions: isBar ? { bar: { borderRadius: 4, columnWidth: '55%' } } : {},
+                grid: { borderColor: gridColor, strokeDashArray: 3, padding: { left: 2, right: 6, top: 0 } },
+                xaxis: {
+                    categories: sampleLabels,
+                    labels: { style: { fontSize: '9px', colors: labelColor } },
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                    crosshairs: { show: false },
+                },
+                yaxis: { labels: { show: false }, forceNiceScale: true },
+                legend: { show: false },
+                markers: { size: 0, hover: { size: 5 } },
+                theme: { mode: themeMode },
+                tooltip: { theme: themeMode },
+            };
         }
 
-        new Chart(canvas, cfg);
+        new ApexCharts(el, options).render();
     });
 });
 </script>

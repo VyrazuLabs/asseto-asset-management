@@ -84,31 +84,13 @@
             <ul class="menu">
                 <li class="sidebar-title">{{ trans.menu }}</li>
 
-                <li class="sidebar-item {% if sidebar == 'index' %}active{% endif %}">
+                <li class="sidebar-item {% if sidebar == 'index' or request.resolver_match.app_name == 'iot' and 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
                     {% if request.user.is_superuser %}
                         <a href="/" class="sidebar-link">
                             <i><img src="{% static 'images/new_logo/dash.svg' %}" alt="{{ trans.dashboard }}" width="20" height="20"></i>
                             <span>{{ trans.dashboard }}</span>
                         </a>
                     {% endif %}
-                </li>
-
-                <li class="sidebar-item has-sub {% if sidebar == 'iot-dashboards' %}active{% endif %}">
-                    <a href="javascript:void(0)" class="sidebar-link">
-                        <i class="bi bi-grid-1x2-fill"></i>
-                        <span>IoT Dashboards</span>
-                    </a>
-                    <ul class="submenu {% if sidebar == 'iot-dashboards' %}active{% endif %}">
-                        <ul style="padding-left:0.5rem;list-style:none;margin:0" hx-get="{% url 'iot:dashboard_list_sidebar' %}"
-                            hx-trigger="load, dashboardListChanged from:body">
-                        </ul>
-                        <li class="submenu-item">
-                            <a href="#" id="create-dashboard-link" onclick="createDashboard(event)"
-                               style="color:#818cf8;font-size:0.82rem">
-                                <i class="bi bi-plus-lg me-1"></i>New Dashboard
-                            </a>
-                        </li>
-                    </ul>
                 </li>
 
                 {% if perms.authentication.view_client %}
@@ -335,7 +317,7 @@
     </div>
 </div>
 <script>
-    function conditionalRender(){
+    function conditionalRender(){ 
         const slack_bool = sessionStorage.getItem('slack');
         const slackEl = document.getElementById('slack');
         if (slackEl) {
@@ -348,18 +330,4 @@
     }
     conditionalRender();
 
-    function createDashboard(e) {
-        e.preventDefault();
-        const name = prompt('Dashboard name:', 'New Dashboard');
-        if (!name) return;
-        const form = document.getElementById('create-dashboard-form');
-        form.querySelector('[name="name"]').value = name;
-        form.submit();
-    }
 </script>
-
-<!-- Hidden form for creating a new IoT dashboard -->
-<form id="create-dashboard-form" action="{% url 'iot:dashboard_create' %}" method="POST" style="display:none">
-    {% csrf_token %}
-    <input type="text" name="name" value="New Dashboard">
-</form>

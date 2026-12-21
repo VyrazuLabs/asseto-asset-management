@@ -11,6 +11,9 @@ class IotDashboard(TimeStampModel, SoftDeleteModel):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
     name = models.CharField(max_length=100)
     created_by = models.ForeignKey(User, on_delete=models.DO_NOTHING)
+    # Drafts (never saved with widgets) stay hidden from the sidebar and are
+    # purged when the user creates a new dashboard. Flipped on first save_layout.
+    is_published = models.BooleanField(default=False)
 
     class Meta:
         db_table = "iot_dashboard"

@@ -20,12 +20,7 @@
 
     <!-- ── Standard Dashboard Heading (Preview Mode Only) ── -->
     <div class="page-heading preview-mode-element">
-        <div class="d-flex justify-content-between align-items-center">
-            <h3>{{ dashboard.name }}</h3>
-            <button class="btn-register" id="enter-edit-mode-btn">
-                <i class="bi bi-pencil"></i> Edit Layout
-            </button>
-        </div>
+        {% include "iot_dashboard/partials/dashboard_tabbar.html" with edit_btn_id="enter-edit-mode-btn" show_create_btn=True %}
     </div>
 
     <!-- ── Top Header Bar (Builder Mode Only) ── -->
@@ -45,6 +40,13 @@
         </div>
 
         <div class="db-topbar-right">
+            <button class="db-btn-add" id="add-widget-btn">
+                <i class="bi bi-plus-lg"></i> Add Widget
+            </button>
+            <span class="db-unsaved-pill" id="unsaved-badge"
+                  title="You have changes that are not saved to the server yet">
+                <span class="db-unsaved-badge"></span> Unsaved changes
+            </span>
             <button class="db-btn-preview" id="preview-btn" data-preview="false">
                 <i class="bi bi-eye"></i> Preview
             </button>
@@ -70,67 +72,8 @@
         </div>
     </div>
 
-    <!-- ── 3-pane body ── -->
+    <!-- ── Body: Canvas + Unified Right Drawer ── -->
     <div class="db-body">
-
-        <!-- ── LEFT PANEL — Widget Library ── -->
-        <div class="db-left-panel">
-            <div class="db-panel-header">Add Widgets</div>
-
-            <div class="db-widget-search">
-                <i class="bi bi-search"></i>
-                <input type="text" id="widget-search-input" placeholder="Search widgets…">
-            </div>
-
-            <div class="db-widget-grid" id="widget-type-grid">
-                <!-- Line Chart -->
-                <div class="db-widget-tile" data-type="line_chart" draggable="true" title="Line Chart">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-graph-up"></i>
-                    </div>
-                    <span class="db-widget-tile-label">Line Chart</span>
-                </div>
-                <!-- Gauge -->
-                <div class="db-widget-tile" data-type="gauge" draggable="true" title="Gauge">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-speedometer2"></i>
-                    </div>
-                    <span class="db-widget-tile-label">Gauge</span>
-                </div>
-                <!-- Bar Chart -->
-                <div class="db-widget-tile" data-type="bar_chart" draggable="true" title="Bar Chart">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-bar-chart-fill"></i>
-                    </div>
-                    <span class="db-widget-tile-label">Bar Chart</span>
-                </div>
-                <!-- KPI Card -->
-                <div class="db-widget-tile" data-type="kpi_card" draggable="true" title="KPI Card">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-heart-pulse-fill"></i>
-                    </div>
-                    <span class="db-widget-tile-label">KPI Card</span>
-                </div>
-                <!-- Sensor Table -->
-                <div class="db-widget-tile" data-type="table" draggable="true" title="Sensor Table">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-table"></i>
-                    </div>
-                    <span class="db-widget-tile-label">Sensor Table</span>
-                </div>
-                <!-- Alert List -->
-                <div class="db-widget-tile" data-type="alert_list" draggable="true" title="Alert List">
-                    <div class="db-widget-tile-icon">
-                        <i class="bi bi-bell-fill"></i>
-                    </div>
-                    <span class="db-widget-tile-label">Alert List</span>
-                </div>
-            </div>
-
-            <button class="db-new-widget-btn" id="new-widget-btn">
-                <i class="bi bi-plus-lg"></i> New Widget
-            </button>
-        </div>
 
         <!-- ── CENTER — Dashboard Canvas ── -->
         <div class="db-canvas-area">
@@ -141,7 +84,7 @@
                         <i class="bi bi-bar-chart-line"></i>
                     </div>
                     <div class="db-empty-title">No widgets yet</div>
-                    <div class="db-empty-desc">Click or drag a widget from the left panel to get started</div>
+                    <div class="db-empty-desc">Click here or the “Add Widget” button to open the widget catalog</div>
                 </div>
 
                 <!-- GridStack Canvas -->
@@ -153,106 +96,212 @@
             </div>
         </div>
 
-        <!-- ── RIGHT PANEL — Widget Settings ── -->
-        <div class="db-right-panel" id="db-right-panel">
-            <div class="db-settings-header">
-                <div class="db-settings-title">
-                    <i class="bi bi-sliders2-vertical"></i>
-                    Widget Settings
+        <!-- ── RIGHT DRAWER — two modes: Catalog (A) ↔ Settings (B) ── -->
+        <aside class="db-right-panel mode-catalog" id="db-right-panel">
+
+            <!-- Mode A — Widget Catalog -->
+            <div class="db-drawer-mode" id="panel-catalog">
+                <div class="db-settings-header">
+                    <div class="db-settings-title">
+                        <i class="bi bi-grid-1x2-fill"></i>
+                        Add Widgets
+                    </div>
+                    <button class="db-settings-close" id="catalog-close-btn" title="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
                 </div>
-                <button class="db-settings-close" id="settings-close-btn" title="Close">
-                    <i class="bi bi-x-lg"></i>
-                </button>
+
+                <div class="db-widget-search">
+                    <i class="bi bi-search"></i>
+                    <input type="text" id="widget-search-input" placeholder="Search widgets…">
+                </div>
+
+                <div class="db-widget-grid" id="widget-type-grid">
+                    <!-- Line Chart -->
+                    <div class="db-widget-tile" data-type="line_chart" title="Line Chart">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-graph-up"></i>
+                        </div>
+                        <span class="db-widget-tile-label">Line Chart</span>
+                    </div>
+                    <!-- Gauge -->
+                    <div class="db-widget-tile" data-type="gauge" title="Gauge">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-speedometer2"></i>
+                        </div>
+                        <span class="db-widget-tile-label">Gauge</span>
+                    </div>
+                    <!-- Bar Chart -->
+                    <div class="db-widget-tile" data-type="bar_chart" title="Bar Chart">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-bar-chart-fill"></i>
+                        </div>
+                        <span class="db-widget-tile-label">Bar Chart</span>
+                    </div>
+                    <!-- KPI Card -->
+                    <div class="db-widget-tile" data-type="kpi_card" title="KPI Card">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-heart-pulse-fill"></i>
+                        </div>
+                        <span class="db-widget-tile-label">KPI Card</span>
+                    </div>
+                    <!-- Sensor Table -->
+                    <div class="db-widget-tile" data-type="table" title="Sensor Table">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-table"></i>
+                        </div>
+                        <span class="db-widget-tile-label">Sensor Table</span>
+                    </div>
+                    <!-- Alert List -->
+                    <div class="db-widget-tile" data-type="alert_list" title="Alert List">
+                        <div class="db-widget-tile-icon">
+                            <i class="bi bi-bell-fill"></i>
+                        </div>
+                        <span class="db-widget-tile-label">Alert List</span>
+                    </div>
+                </div>
             </div>
 
-            <!-- No selection placeholder -->
-            <div class="db-no-selection" id="no-selection-msg">
-                <i class="bi bi-cursor-fill"></i>
-                <p>Click on any widget on the canvas to configure it here.</p>
+            <!-- Mode B — Widget Settings -->
+            <div class="db-drawer-mode" id="panel-settings">
+                <div class="db-settings-header">
+                    <div class="db-settings-header-left">
+                        <button class="db-settings-back" id="settings-back-btn" title="Back to widget catalog">
+                            <i class="bi bi-arrow-left"></i> Widgets
+                        </button>
+                        <span class="db-settings-subtitle">Settings</span>
+                        <span class="db-settings-type-badge" id="settings-widget-type-badge"></span>
+                    </div>
+                    <button class="db-settings-close" id="settings-close-btn" title="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="db-settings-body" id="settings-form-body">
+                    <input type="hidden" id="editing-widget-id" value="">
+
+                    <!-- Widget Title -->
+                    <div class="db-form-group">
+                        <label class="db-form-label">Widget Title</label>
+                        <input type="text" id="cfg-title" class="db-form-control" placeholder="e.g. Temperature Reading">
+                    </div>
+
+                    <!-- Data Source — Asset → Device → Telemetry Key cascade -->
+                    <div class="db-form-group" id="cfg-data-source-group">
+                        <label class="db-form-label">Data Source</label>
+                        <div class="db-form-hint" id="data-source-hint" style="display:none"></div>
+                        <div class="db-sensor-steps">
+                            <div id="cfg-asset-step" style="display:flex;align-items:center;gap:0.5rem">
+                                <span class="db-step-badge">1</span>
+                                <select id="cfg-asset" class="db-form-control db-form-select">
+                                    <option value="">Select Asset…</option>
+                                </select>
+                            </div>
+                            <div id="cfg-device-step" style="display:flex;align-items:center;gap:0.5rem">
+                                <span class="db-step-badge">2</span>
+                                <select id="cfg-device" class="db-form-control db-form-select" disabled>
+                                    <option value="">Select Device…</option>
+                                </select>
+                            </div>
+                            <div id="cfg-telemetry-step" style="display:flex;align-items:center;gap:0.5rem">
+                                <span class="db-step-badge">3</span>
+                                <select id="cfg-telemetry-key" class="db-form-control db-form-select" disabled>
+                                    <option value="">Select Telemetry Key…</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Widget-Specific Options -->
+                    <div class="db-form-group" id="cfg-group-unit" data-for-types="kpi_card,gauge,line_chart,bar_chart">
+                        <label class="db-form-label" for="cfg-unit">Unit</label>
+                        <input type="text" id="cfg-unit" class="db-form-control" maxlength="16" placeholder="e.g. °C, %, kW, dB">
+                    </div>
+
+                    <div class="db-form-row-2" id="cfg-group-gauge" data-for-types="gauge">
+                        <div class="db-form-group">
+                            <label class="db-form-label" for="cfg-min">Min Value</label>
+                            <input type="number" id="cfg-min" class="db-form-control" value="0" step="any">
+                        </div>
+                        <div class="db-form-group">
+                            <label class="db-form-label" for="cfg-max">Max Value</label>
+                            <input type="number" id="cfg-max" class="db-form-control" value="100" step="any">
+                        </div>
+                    </div>
+
+                    <div class="db-form-group" id="cfg-group-time-range" data-for-types="line_chart,bar_chart">
+                        <label class="db-form-label" for="cfg-time-range">Time Range</label>
+                        <select id="cfg-time-range" class="db-form-control db-form-select">
+                            <option value="15m">Last 15 minutes</option>
+                            <option value="1h" selected>Last 1 hour</option>
+                            <option value="24h">Last 24 hours</option>
+                            <option value="7d">Last 7 days</option>
+                        </select>
+                    </div>
+
+                    <div class="db-form-group" id="cfg-group-table" data-for-types="table">
+                        <label class="db-form-label" for="cfg-row-limit">Rows to Show</label>
+                        <select id="cfg-row-limit" class="db-form-control db-form-select">
+                            <option value="5">5 rows</option>
+                            <option value="10" selected>10 rows</option>
+                            <option value="20">20 rows</option>
+                        </select>
+                    </div>
+                    <div class="db-form-row-2" id="cfg-group-alert" data-for-types="alert_list">
+                        <div class="db-form-group">
+                            <label class="db-form-label" for="cfg-severity">Severity</label>
+                            <select id="cfg-severity" class="db-form-control db-form-select">
+                                <option value="all" selected>All</option>
+                                <option value="critical">Critical Only</option>
+                                <option value="warning_critical">Warning &amp; Critical</option>
+                            </select>
+                        </div>
+                        <div class="db-form-group">
+                            <label class="db-form-label" for="cfg-max-alerts">Max Alerts</label>
+                            <select id="cfg-max-alerts" class="db-form-control db-form-select">
+                                <option value="5" selected>5 alerts</option>
+                                <option value="10">10 alerts</option>
+                                <option value="20">20 alerts</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="db-settings-divider"></div>
+
+                    <!-- Refresh Interval Slider -->
+                    <div class="db-form-group">
+                        <div class="db-slider-row">
+                            <label class="db-slider-label">Refresh Interval</label>
+                            <span class="db-slider-val" id="slider-val-display">30s</span>
+                        </div>
+                        <input type="range" id="cfg-refresh" class="db-slider"
+                               min="5" max="120" step="5" value="30">
+                    </div>
+
+                    <div class="db-settings-divider"></div>
+
+                    <!-- Color Theme -->
+                    <div class="db-form-group">
+                        <label class="db-form-label">Color Theme</label>
+                        <div class="db-color-swatches" id="color-swatches">
+                            <div class="db-color-swatch active" data-color="#6366f1" style="background:#6366f1"></div>
+                            <div class="db-color-swatch" data-color="#10b981" style="background:#10b981"></div>
+                            <div class="db-color-swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
+                            <div class="db-color-swatch" data-color="#ef4444" style="background:#ef4444"></div>
+                            <div class="db-color-swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
+                            <div class="db-color-swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
+                            <div class="db-color-swatch" data-color="#ec4899" style="background:#ec4899"></div>
+                        </div>
+                    </div>
+
+                    <!-- Apply -->
+                    <button class="db-apply-btn" id="apply-settings-btn">
+                        <i class="bi bi-check2-circle"></i> Apply Changes
+                    </button>
+                </div>
             </div>
 
-            <!-- Settings form (hidden until widget selected) -->
-            <div class="db-settings-body" id="settings-form-body" style="display:none">
-                <input type="hidden" id="editing-widget-id" value="">
-
-                <!-- Widget Title -->
-                <div class="db-form-group">
-                    <label class="db-form-label">Widget Title</label>
-                    <input type="text" id="cfg-title" class="db-form-control" placeholder="e.g. Temperature Reading">
-                </div>
-
-                <!-- Data Source — Asset → Device → Telemetry Key cascade -->
-                <div class="db-form-group">
-                    <label class="db-form-label">Data Source</label>
-                    <div class="db-sensor-steps">
-                        <div style="display:flex;align-items:center;gap:0.5rem">
-                            <span class="db-step-badge">1</span>
-                            <select id="cfg-asset" class="db-form-control db-form-select">
-                                <option value="">Select Asset…</option>
-                            </select>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:0.5rem">
-                            <span class="db-step-badge">2</span>
-                            <select id="cfg-device" class="db-form-control db-form-select" disabled>
-                                <option value="">Select Device…</option>
-                            </select>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:0.5rem">
-                            <span class="db-step-badge">3</span>
-                            <select id="cfg-telemetry-key" class="db-form-control db-form-select" disabled>
-                                <option value="">Select Telemetry Key…</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="db-settings-divider"></div>
-
-                <!-- Refresh Interval Slider -->
-                <div class="db-form-group">
-                    <div class="db-slider-row">
-                        <label class="db-slider-label">Refresh Interval</label>
-                        <span class="db-slider-val" id="slider-val-display">30s</span>
-                    </div>
-                    <input type="range" id="cfg-refresh" class="db-slider"
-                           min="5" max="120" step="5" value="30">
-                </div>
-
-                <div class="db-settings-divider"></div>
-
-                <!-- Color Theme -->
-                <div class="db-form-group">
-                    <label class="db-form-label">Color Theme</label>
-                    <div class="db-color-swatches" id="color-swatches">
-                        <div class="db-color-swatch active" data-color="#6366f1" style="background:#6366f1"></div>
-                        <div class="db-color-swatch" data-color="#10b981" style="background:#10b981"></div>
-                        <div class="db-color-swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
-                        <div class="db-color-swatch" data-color="#ef4444" style="background:#ef4444"></div>
-                        <div class="db-color-swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
-                        <div class="db-color-swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
-                        <div class="db-color-swatch" data-color="#ec4899" style="background:#ec4899"></div>
-                    </div>
-                </div>
-
-                <div class="db-settings-divider"></div>
-
-                <!-- Width -->
-                <div class="db-form-group">
-                    <label class="db-form-label">Size — Width (columns)</label>
-                    <div class="db-size-btns" id="size-btns">
-                        <button class="db-size-btn" data-cols="4">4</button>
-                        <button class="db-size-btn active" data-cols="6">6</button>
-                        <button class="db-size-btn" data-cols="8">8</button>
-                        <button class="db-size-btn" data-cols="12">12</button>
-                    </div>
-                </div>
-
-                <!-- Apply -->
-                <button class="db-apply-btn" id="apply-settings-btn">
-                    <i class="bi bi-check2-circle"></i> Apply Changes
-                </button>
-            </div>
-        </div>
+        </aside>
 
     </div><!-- /.db-body -->
 </div><!-- /.dashboard-builder-shell -->
@@ -260,6 +309,6 @@
 
 {% block script %}
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.0.1/dist/gridstack-all.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script src="{% static 'js/pages/iot-dashboard.js' %}"></script>
 {% endblock %}

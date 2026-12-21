@@ -1,0 +1,184 @@
+/* =============================================================================
+   dashboard-tabs.css — Top Dashboard & IoT Dashboard Pill Tab Bar
+   ============================================================================= */
+
+.dashboard-tabbar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.dashboard-tabs-outer {
+    flex: 1;
+    min-width: 0; /* Critical: allows the tab strip to shrink instead of overlapping actions */
+    display: flex;
+    align-items: center;
+}
+
+.dashboard-tabs-shell {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 4px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.dashboard-tabs-scroll {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-behavior: smooth;
+    min-width: 0;
+}
+
+.dashboard-tabs-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.dashboard-tabs-slot {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.dashboard-tab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0.48rem 0.95rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #64748B;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 210px;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dashboard-tab-pill i {
+    font-size: 0.92rem;
+    flex-shrink: 0;
+}
+
+.dashboard-tab-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-tab-pill:hover {
+    background: #F1F5F9;
+    color: #1E293B;
+}
+
+.dashboard-tab-pill.active {
+    background: #4F46E5;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.28);
+}
+
+.dashboard-tab-pill.active:hover {
+    background: #4338CA;
+    color: #FFFFFF;
+}
+
+/* Conditional left/right scroll arrows */
+.dashboard-tab-arrow {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 30px;
+    border: none;
+    border-radius: 7px;
+    background: #F8FAFC;
+    color: #475569;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    z-index: 2;
+}
+
+.dashboard-tab-arrow:hover {
+    background: #E2E8F0;
+    color: #1E293B;
+}
+
+.dashboard-tabs-shell.can-scroll-left .dashboard-tab-arrow-left {
+    display: inline-flex;
+    margin-right: 4px;
+    box-shadow: 4px 0 8px -2px rgba(15, 23, 42, 0.08);
+}
+
+.dashboard-tabs-shell.can-scroll-right .dashboard-tab-arrow-right {
+    display: inline-flex;
+    margin-left: 4px;
+    box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.08);
+}
+
+.dashboard-tabbar-actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+/* Dark mode */
+body.theme-dark .dashboard-tabs-shell {
+    background: #1E1E2D;
+    border-color: #2D2D44;
+    box-shadow: none;
+}
+
+body.theme-dark .dashboard-tab-pill {
+    color: #94A3B8;
+}
+
+body.theme-dark .dashboard-tab-pill:hover {
+    background: #2D2D44;
+    color: #E2E8F0;
+}
+
+body.theme-dark .dashboard-tab-pill.active {
+    background: #4F46E5;
+    color: #FFFFFF;
+}
+
+body.theme-dark .dashboard-tab-arrow {
+    background: #2D2D44;
+    color: #CBD5E1;
+}
+
+body.theme-dark .dashboard-tab-arrow:hover {
+    background: #3B3B58;
+    color: #FFFFFF;
+}
+
+/* Responsive: stack gracefully on narrow screens */
+@media (max-width: 767.98px) {
+    .dashboard-tabbar-header {
+        flex-wrap: wrap;
+    }
+
+    .dashboard-tabs-outer {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .dashboard-tabbar-actions {
+        margin-left: auto;
+    }
+}
+
