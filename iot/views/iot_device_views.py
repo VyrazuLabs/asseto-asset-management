@@ -1,10 +1,14 @@
 import logging
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Avg, Count
+from django.db.models.functions import TruncDay, TruncHour, TruncMonth
 from django.forms import BaseFormSet, formset_factory
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from iot.constants import DEVICE_PAIRING_TIMEOUT_MS
 from iot.forms.device_forms import (
@@ -128,8 +132,7 @@ def edit_device(request, id):
                     organization=organization,
                     device=device,
                     attahed_part=cleaned_data.get("attahed_part", ""),
-                    mqtt_topic=cleaned_data.get("mqtt_topic")
-                    or get_random_secret_key(),
+                    mqtt_topic=cleaned_data.get("mqtt_topic"),
                     is_enable=cleaned_data.get("is_enable", False),
                 )
                 kept_ids.append(new_att.id)
@@ -242,6 +245,126 @@ def device_pairing_status(request, device_id):
             "device_id": device.id.hex,
             "is_paired": device.is_paired,
         },
+    )
+
+
+@login_required()
+def device_telemetry_history(request, device_id):
+    """Return persisted telemetry readings for a device for charting.
+
+    Supports range-based analysis used by the UI: 1D, 1W, 1M, 1Y.
+    For longer ranges data is aggregated (avg) to keep payloads small.
+    Optional `key` limits the response to a single telemetry key (for per-chart analysis).
+    """
+    device = _get_organization_device(request, device_id)
+
+    range_key = str(request.GET.get("range", "")).upper().strip()
+    range_config = {
+        "1D": {"delta": timedelta(days=1), "bucket": None, "limit": 500},
+        "1W": {"delta": timedelta(days=7), "bucket": "hour", "limit": 500},
+        "1M": {"delta": timedelta(days=30), "bucket": "hour", "limit": 800},
+        "1Y": {"delta": timedelta(days=365), "bucket": "day", "limit": 400},
+    }
+
+    if range_key in range_config:
+        config = range_config[range_key]
+        since = timezone.now() - config["delta"]
+        bucket = config["bucket"]
+        default_limit = config["limit"]
+    else:
+        # Backward-compatible minutes param.
+        try:
+            minutes = int(request.GET.get("minutes", 60))
+        except (TypeError, ValueError):
+            minutes = 60
+        minutes = max(1, min(minutes, 24 * 60))
+        since = timezone.now() - timedelta(minutes=minutes)
+        bucket = None
+        default_limit = 120
+        range_key = "CUSTOM"
+
+    try:
+        limit_per_key = int(request.GET.get("limit", default_limit))
+    except (TypeError, ValueError):
+        limit_per_key = default_limit
+    limit_per_key = max(10, min(limit_per_key, 1000))
+
+    telemetry_key_name = str(request.GET.get("key", "")).strip()
+
+    from iot.models.sensor_models import SesnorData
+
+    base_qs = SesnorData.objects.filter(device=device, timestamp__gte=since)
+    if telemetry_key_name:
+        base_qs = base_qs.filter(telemetry_key__key_name=telemetry_key_name)
+    series = {}
+
+    if bucket == "hour":
+        rows = (
+            base_qs.annotate(bucket=TruncHour("timestamp"))
+            .values("telemetry_key__key_name", "bucket")
+            .annotate(avg_value=Avg("value"))
+            .order_by("telemetry_key__key_name", "bucket")
+        )
+        for row in rows:
+            key_name = row.get("telemetry_key__key_name") or "unknown"
+            ts = row.get("bucket")
+            value = row.get("avg_value")
+            if ts is None or value is None:
+                continue
+            series.setdefault(key_name, []).append(
+                {"x": int(ts.timestamp() * 1000), "y": float(value)}
+            )
+    elif bucket == "day":
+        rows = (
+            base_qs.annotate(bucket=TruncDay("timestamp"))
+            .values("telemetry_key__key_name", "bucket")
+            .annotate(avg_value=Avg("value"))
+            .order_by("telemetry_key__key_name", "bucket")
+        )
+        for row in rows:
+            key_name = row.get("telemetry_key__key_name") or "unknown"
+            ts = row.get("bucket")
+            value = row.get("avg_value")
+            if ts is None or value is None:
+                continue
+            series.setdefault(key_name, []).append(
+                {"x": int(ts.timestamp() * 1000), "y": float(value)}
+            )
+    else:
+        rows = (
+            base_qs.select_related("telemetry_key")
+            .order_by("telemetry_key__key_name", "timestamp")
+            .values("telemetry_key__key_name", "timestamp", "value")
+        )
+        for row in rows:
+            key_name = row.get("telemetry_key__key_name") or "unknown"
+            ts = row.get("timestamp")
+            value = row.get("value")
+            if ts is None or value is None:
+                continue
+            series.setdefault(key_name, []).append(
+                {"x": int(ts.timestamp() * 1000), "y": float(value)}
+            )
+
+    # Keep the most recent points per key to bound payload size.
+    for key_name, points in list(series.items()):
+        if len(points) > limit_per_key:
+            series[key_name] = points[-limit_per_key:]
+
+    return JsonResponse(
+        {
+            "device_id": device.id.hex,
+            "range": range_key,
+            "series": [
+                {
+                    "key": key_name,
+                    "name": key_name,
+                    "unit": "",
+                    "points": points,
+                }
+                for key_name, points in series.items()
+            ],
+        }
     )
 
 

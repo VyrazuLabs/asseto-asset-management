@@ -198,7 +198,8 @@
                data-device-telemetry
                data-device-id="{{ device.id.hex }}"
                data-is-paired="{{ device.is_paired }}"
-               data-pairing-status-url="{% url 'iot:device_pairing_status' device.id %}">
+               data-pairing-status-url="{% url 'iot:device_pairing_status' device.id %}"
+               data-history-url="{% url 'iot:device_telemetry_history' device.id %}">
             <div class="asset-telemetry-device-header">
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="asset-telemetry-device-name">
@@ -218,11 +219,15 @@
                 Last update: <span data-telemetry-updated>--</span>
               </div>
 
+              <div class="device-telemetry-section-title">Live Gauges</div>
               <div class="device-telemetry-gauges" data-telemetry-gauges></div>
+
+              <div class="device-telemetry-section-title">Sensor History</div>
+              <div class="device-telemetry-charts" data-telemetry-charts></div>
 
               <div class="device-telemetry-empty" data-telemetry-empty>
                 <i class="bi bi-broadcast"></i>
-                <p>Waiting for live telemetry from <strong>{{ device.id.hex }}</strong>…</p>
+                <p>Waiting for telemetry from <strong>{{ device.id.hex }}</strong>…</p>
               </div>
             </div>
             <div class="device-telemetry-empty" data-telemetry-pairing-notice
@@ -818,7 +823,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <!-- ApexCharts + live device telemetry -->
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
-<script src="{% static 'js/pages/device_telemetry.js' %}?v=20261203" defer></script>
+<script src="{% static 'js/pages/device_telemetry.js' %}?v=20261221c" defer></script>
 
 
 
