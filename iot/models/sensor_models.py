@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 
 from dashboard.models import TimeStampModel
-from iot.models.device_models import DeviceTelemetryKeys
+from iot.models.device_models import Device, DeviceTelemetryKeys
 
 
 class SensorThreshold(TimeStampModel):
@@ -81,7 +81,8 @@ class SensorAlarm(TimeStampModel):
 
 class SesnorData(models.Model):
     id = models.AutoField(primary_key=True)
-    sensor_id = models.CharField(max_length=255, null=False)
+    device = models.ForeignKey(Device, on_delete=models.CASCADE, editable=False, null=True)
+    telemetry_key = models.ForeignKey(DeviceTelemetryKeys, on_delete=models.CASCADE, editable=False, null=True)
     value = models.FloatField(null=False)
     timestamp = models.DateTimeField(null=False)  # the actual numeric reading
     created_at = models.DateTimeField(auto_now_add=True, null=True)

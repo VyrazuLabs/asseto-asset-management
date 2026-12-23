@@ -56,11 +56,9 @@ def _add_sensor_list(payload, sensors, default_device=None):
         device = _first_present(sensor, DEVICE_ID_KEYS, default_device)
         if device is None:
             device = sensor_id
-        value = sensor.get(key) if key else None
-        if value is None:
-            value = _first_present(sensor, VALUE_KEYS)
-        slot = _add_telemetry_sensor(payload, key, value, device)
-        if slot and default_device is not None and sensor_id is not None:
+        # Pass the whole sensor dict so unit / sensor_name survive normalization.
+        slot = _add_telemetry_sensor(payload, key, sensor, device)
+        if slot and sensor_id is not None:
             payload[slot]["sensor"] = sensor_id
 
 

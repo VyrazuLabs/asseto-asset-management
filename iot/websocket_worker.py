@@ -21,7 +21,7 @@ def sensor_websocket_worker(message_queue: queue.Queue):
 
         try:
             data = json.loads(payload)
-
+            print(data)
         except json.JSONDecodeError:
             data = payload
 

@@ -5,6 +5,7 @@ from iot.views.iot_device_views import (
     connection_guide,
     device_details,
     device_pairing_status,
+    device_telemetry_history,
     devices_list,
     edit_device,
     paired_device_and_fetched_sesnors,
@@ -54,6 +55,11 @@ urlpatterns = [
         "devices/<str:device_id>/pairing-status",
         device_pairing_status,
         name="device_pairing_status",
+    ),
+    path(
+        "devices/<str:device_id>/telemetry-history",
+        device_telemetry_history,
+        name="device_telemetry_history",
     ),
     path(
         "devices/<str:device_id>/unpaired",
