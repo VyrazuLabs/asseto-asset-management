@@ -31,9 +31,8 @@ from iot.views.iot_dashboard_views import (
     devices_for_asset,
     save_layout,
     telemetry_keys_for_device,
-    widget_add,
+    widget_alerts,
     widget_delete,
-    widget_update,
 )
 
 app_name = "iot"
@@ -96,16 +95,15 @@ urlpatterns = [
         name="telemetry_keys_for_device",
     ),
     path(
-        "dashboards/widget/<uuid:wid>/update/",
-        widget_update,
-        name="widget_update",
-    ),
-    path(
         "dashboards/widget/<uuid:wid>/delete/",
         widget_delete,
         name="widget_delete",
     ),
-    path("dashboards/<uuid:id>/widgets/add/", widget_add, name="widget_add"),
+    path(
+        "dashboards/widget/<uuid:wid>/alerts/",
+        widget_alerts,
+        name="widget_alerts",
+    ),
     path("dashboards/<uuid:id>/save-layout/", save_layout, name="save_layout"),
     path("dashboards/<uuid:id>/rename/", dashboard_rename, name="dashboard_rename"),
     path("dashboards/<uuid:id>/delete/", dashboard_delete, name="dashboard_delete"),

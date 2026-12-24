@@ -12,8 +12,6 @@
 {% block content %}
 <input type="hidden" id="csrf-token" value="{{ csrf_token }}">
 <input type="hidden" id="dashboard-id" value="{{ dashboard.id }}">
-<input type="hidden" id="widget-add-url" value="{% url 'iot:widget_add' dashboard.id %}">
-<input type="hidden" id="save-layout-url" value="{% url 'iot:save_layout' dashboard.id %}">
 <input type="hidden" id="rename-url" value="{% url 'iot:dashboard_rename' dashboard.id %}">
 
 <div class="dashboard-builder-shell {% if widgets %}preview-mode{% endif %}">
@@ -178,18 +176,23 @@
                 </div>
 
                 <div class="db-settings-body" id="settings-form-body">
-                    <input type="hidden" id="editing-widget-id" value="">
-
                     <!-- Widget Title -->
                     <div class="db-form-group">
                         <label class="db-form-label">Widget Title</label>
                         <input type="text" id="cfg-title" class="db-form-control" placeholder="e.g. Temperature Reading">
                     </div>
 
+                    <!-- Alert Scope (Alert List only: All org alarms vs specific key) -->
+                    <div class="db-form-group" id="cfg-group-alert-scope" data-for-types="alert_list">
+                        <label class="d-flex align-items-center gap-2 mb-0" for="cfg-alert-all" style="cursor:pointer;font-size:0.82rem;font-weight:500;font-style:italic;">
+                            <input type="checkbox" id="cfg-alert-all" class="form-check-input mt-0" checked>
+                            <span>Show all alarms (irrespective of asset &amp; device)</span>
+                        </label>
+                    </div>
+
                     <!-- Data Source — Asset → Device → Telemetry Key cascade -->
                     <div class="db-form-group" id="cfg-data-source-group">
                         <label class="db-form-label">Data Source</label>
-                        <div class="db-form-hint" id="data-source-hint" style="display:none"></div>
                         <div class="db-sensor-steps">
                             <div id="cfg-asset-step" style="display:flex;align-items:center;gap:0.5rem">
                                 <span class="db-step-badge">1</span>
@@ -280,8 +283,8 @@
 
                     <div class="db-settings-divider"></div>
 
-                    <!-- Color Theme -->
-                    <div class="db-form-group">
+                    <!-- Color Theme (charts + KPI only — table/alert_list don't use it) -->
+                    <div class="db-form-group" data-for-types="line_chart,bar_chart,gauge,kpi_card">
                         <label class="db-form-label">Color Theme</label>
                         <div class="db-color-swatches" id="color-swatches">
                             <div class="db-color-swatch active" data-color="#6366f1" style="background:#6366f1"></div>

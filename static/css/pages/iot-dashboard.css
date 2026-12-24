@@ -474,11 +474,6 @@
     align-items: flex-start;
 }
 
-.widget-canvas {
-    max-width: 100%;
-    max-height: 100%;
-}
-
 /* KPI Widget */
 .kpi-value {
     font-size: 2.2rem;
@@ -578,12 +573,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.6rem;
-}
-
-.db-form-hint {
-    font-size: 0.72rem;
-    color: #64748b;
-    line-height: 1.35;
 }
 
 .db-settings-header {
@@ -929,7 +918,6 @@ body.theme-dark .db-form-control { background: #1a2540; border-color: rgba(255,2
 body.theme-dark .db-settings-title { color: #f1f5f9; }
 body.theme-dark .db-settings-subtitle { color: #f1f5f9; }
 body.theme-dark .db-settings-type-badge { background: rgba(99,102,241,.2); color: #a5b4fc; }
-body.theme-dark .db-form-hint { color: #94a3b8; }
 body.theme-dark .db-settings-back { background: #252f4a; color: #cbd5e1; }
 body.theme-dark .db-settings-back:hover { background: #334155; color: #f1f5f9; }
 body.theme-dark .db-btn-add { background: rgba(99,102,241,.15); border-color: #6366f1; color: #a5b4fc; }
