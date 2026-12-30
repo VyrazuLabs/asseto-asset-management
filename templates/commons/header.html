@@ -20,6 +20,7 @@
     <link rel="shortcut icon" href="{% static 'images/logo/Logo.png' %}" type="image/png" />
     <link rel="stylesheet" href="{% static 'css/shared/iconly.css' %}" />
     <link rel="stylesheet" href="{% static 'css/pages/simple-datatables.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/pages/ai-chatbot.css' %}" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css" />
     <link rel="stylesheet" href="{% static 'css/pages/notification-dropdown.css' %}" />
 
@@ -47,6 +48,7 @@
     <!-- Other JS -->
     <script src="{% static 'js/htmx.min.js' %}"></script>
     <script defer src="{% static 'js/app.js' %}"></script>
+    <script defer src="{% static 'js/pages/ai_chatbot.js' %}"></script>
 </head>
 <style>
     .user-dropdown-menu {
@@ -199,6 +201,21 @@
                                              <path d="M5 12l14 0" />
                                          </svg>
                                      </button>
+
+                                    <!-- Asseto chat-bot -->
+                                    <button type="button" class="barcode-scanner ai-chat-toggle me-2" id="aiChatToggle"
+                                        title="Asseto chat-bot (Ctrl+Shift+A)" aria-label="Open Asseto chat-bot"
+                                        aria-controls="aiChatPanel" aria-expanded="false">
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+                                            fill="none" stroke="currentColor" stroke-width="2"
+                                            stroke-linecap="round" stroke-linejoin="round"
+                                            style="width:24px; height:24px" aria-hidden="true">
+                                            <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                                            <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+                                        </svg>
+                                    </button>
+
                                     <!-- Notification -->
                                     <div class="bell-btn-area">
                                         <ul class="navbar-nav mb-0 me-3 justify-content-end">
@@ -347,3 +364,5 @@
                 {% endfor %}
                 {% endif %}
             </header>
+
+            {% include 'chatbot/widget.html' %}

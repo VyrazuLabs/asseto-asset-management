@@ -70,6 +70,8 @@ CELERY_TASK_SOFT_TIME_LIMIT = 25  # graceful timeout
 # SECURITY WARNING: keep the secret key used in production secret!
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config("DEBUG") or False
@@ -123,13 +125,13 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "audit",
     "license",
-    # 'silk'
     "gate_pass",
     "clients",
     "client_portal",
     "custom_fields",
     "iot",
     "consumables",
+    "chatbot",
 ]
 # FIREBASE_APP = initialize_app()
 ENABLE_TRACEBACK = True

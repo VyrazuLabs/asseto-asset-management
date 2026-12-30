@@ -1,0 +1,73 @@
+<!-- AI Chatbot conversation window (Step 1: UI + input only, no DB storage) -->
+<aside id="aiChatPanel" class="ai-chat-panel" role="dialog" aria-label="Asseto chat-bot"
+    aria-modal="false" aria-hidden="true" tabindex="-1">
+    <div class="ai-chat-resize-handle" id="aiChatResizeHandle" title="Drag to resize" aria-hidden="true"></div>
+
+    <div class="ai-chat-header">
+        <div class="ai-chat-header-info">
+            <div class="ai-chat-avatar" aria-hidden="true">
+                <i class="bi bi-stars"></i>
+            </div>
+            <div>
+                <div class="ai-chat-title">Asseto chat-bot</div>
+                <div class="ai-chat-subtitle">
+                    <span class="ai-chat-status-dot" aria-hidden="true"></span>
+                    <span>Ready to chat</span>
+                </div>
+            </div>
+        </div>
+        <div class="ai-chat-header-actions">
+            <button type="button" class="ai-chat-icon-btn" id="aiChatNewBtn"
+                title="New conversation" aria-label="New conversation">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="ai-chat-icon-btn" id="aiChatCloseBtn"
+                title="Close chat (Esc)" aria-label="Close Asseto chat-bot">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="ai-chat-messages" id="aiChatMessages" role="log" aria-live="polite"
+        aria-label="Chat messages">
+        <div class="ai-chat-welcome" id="aiChatWelcome">
+            <div class="ai-chat-welcome-icon" aria-hidden="true">
+                <i class="bi bi-stars"></i>
+            </div>
+            <h2 class="ai-chat-welcome-title">How can I help you today?</h2>
+            <p class="ai-chat-welcome-text">
+                Chat with Asseto chat-bot. Type a message below or choose a suggestion to get started.
+            </p>
+            <div class="ai-chat-suggestions">
+                <button type="button" class="ai-chat-suggestion" data-prompt="How do I add a new asset?">
+                    <i class="bi bi-box-seam" aria-hidden="true"></i> How do I add a new asset?
+                </button>
+                <button type="button" class="ai-chat-suggestion" data-prompt="How do I assign an asset to a user?">
+                    <i class="bi bi-person-check" aria-hidden="true"></i> How do I assign an asset to a user?
+                </button>
+                <button type="button" class="ai-chat-suggestion" data-prompt="How do I create a support ticket?">
+                    <i class="bi bi-life-preserver" aria-hidden="true"></i> How do I create a support ticket?
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ai-chat-composer">
+        <form id="aiChatForm" action="{% url 'chatbot:send_message' %}" method="post" novalidate>
+            {% csrf_token %}
+            <label for="aiChatInput" class="visually-hidden">Message Asseto chat-bot</label>
+            <div class="ai-chat-input-box">
+                <textarea id="aiChatInput" name="message" rows="1" maxlength="4000"
+                    placeholder="Message Asseto chat-bot..." autocomplete="off"></textarea>
+                <div class="ai-chat-input-footer">
+                    <span class="ai-chat-hint">Enter to send &middot; Shift+Enter for new line</span>
+                    <button type="submit" class="ai-chat-send-btn" id="aiChatSendBtn"
+                        aria-label="Send message" title="Send message" disabled>
+                        <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        </form>
+        <p class="ai-chat-disclaimer">AI-generated responses may be inaccurate &middot; Not saved to the database.</p>
+    </div>
+</aside>
