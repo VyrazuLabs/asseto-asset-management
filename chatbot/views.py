@@ -54,7 +54,7 @@ def send_message(request):
         )
 
     try:
-        reply = process_message(request.user, message)
+        result = process_message(request.user, message, return_metadata=True)
     except PermissionDenied as exc:
         return JsonResponse(
             {"success": False, "error": str(exc) or "Authentication required."},
@@ -72,10 +72,18 @@ def send_message(request):
             status=502,
         )
 
+    if isinstance(result, dict):
+        reply = result.get("reply", "")
+        ui_actions = result.get("ui_actions", [])
+    else:
+        reply = str(result or "")
+        ui_actions = []
+
     return JsonResponse(
         {
             "success": True,
             "message": message,
             "reply": reply,
+            "ui_actions": ui_actions,
         }
     )

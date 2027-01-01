@@ -144,6 +144,16 @@
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
+    function buildActionNode(action) {
+      if (!action || action.type !== 'link' || !action.url || !action.label) return null;
+      const link = document.createElement('a');
+      link.className = 'ai-chat-action-link';
+      link.href = action.url;
+      link.textContent = action.label;
+      link.setAttribute('role', 'button');
+      return link;
+    }
+
     function buildBubbleNode(item) {
       const row = document.createElement('div');
       row.className = 'ai-chat-message';
@@ -157,11 +167,22 @@
       bubble.className = 'ai-chat-bubble';
       bubble.textContent = item.text;
 
+      wrap.appendChild(bubble);
+
+      if (Array.isArray(item.actions) && item.actions.length) {
+        const actions = document.createElement('div');
+        actions.className = 'ai-chat-actions';
+        item.actions.forEach(function (action) {
+          const node = buildActionNode(action);
+          if (node) actions.appendChild(node);
+        });
+        if (actions.childNodes.length) wrap.appendChild(actions);
+      }
+
       const time = document.createElement('span');
       time.className = 'ai-chat-msg-time';
       time.textContent = item.time || '';
 
-      wrap.appendChild(bubble);
       wrap.appendChild(time);
 
       if (item.role !== 'user') {
@@ -288,6 +309,7 @@
             role: 'bot',
             text: data.reply || data.message || '',
             time: nowTime(),
+            actions: Array.isArray(data.ui_actions) ? data.ui_actions : [],
           });
         } else {
           const errText =

@@ -8,23 +8,22 @@ Usage from an orchestrator:
     service = LLMService()  # uses default provider ("gemini") + settings.GEMINI_API_KEY
     reply = service.generate_response(context, message)
 
-Provider implementations live in ``chatbot/services/service_provider/``
-(e.g. ``GeminiProvider`` in ``service_provider/gemini_service.py``) and are
-registered in ``LLMService.providers``.
-
-``context`` can be:
-  - ``None``
-  - a string of background / system instructions
-  - a list of prior chat turns, e.g. ``[{"role": "user", "content": "..."},
-    {"role": "assistant", "content": "..."}]`` (roles: user/model/assistant/system)
-  - ``{"system": "...", "messages": [...]}`` combining instructions + history
+For tool calling:
+    response = service.generate(context, message, tools=[...])
+    if response.has_tool_calls: ...
 """
 
 from typing import Any
 
 from django.conf import settings
 
-from .base import BaseLLMProvider, LLMConfigurationError, LLMServiceError
+from .base import (
+    BaseLLMProvider,
+    LLMConfigurationError,
+    LLMResponse,
+    LLMServiceError,
+    ToolCall,
+)
 from .service_providers.gemini import DEFAULT_GEMINI_MODEL, GeminiProvider
 
 __all__ = [
@@ -32,8 +31,10 @@ __all__ = [
     "DEFAULT_GEMINI_MODEL",
     "GeminiProvider",
     "LLMConfigurationError",
+    "LLMResponse",
     "LLMService",
     "LLMServiceError",
+    "ToolCall",
 ]
 
 
@@ -83,6 +84,30 @@ class LLMService:
             raise TypeError("provider_cls must subclass BaseLLMProvider.")
         cls.providers[name.lower()] = provider_cls
 
+    def generate(
+        self,
+        context: Any = None,
+        message: str = "",
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        temperature: float | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        """Return a normalized LLM response (text and/or tool calls)."""
+        extra_kwargs: dict[str, Any] = {}
+        if temperature is not None:
+            extra_kwargs["temperature"] = temperature
+        if max_output_tokens is not None:
+            extra_kwargs["max_output_tokens"] = max_output_tokens
+        if tools is not None:
+            extra_kwargs["tools"] = tools
+
+        return self.provider.generate(
+            context=context,
+            message=message,
+            **extra_kwargs,
+        )
+
     def generate_response(
         self,
         context: Any = None,
@@ -91,16 +116,16 @@ class LLMService:
         temperature: float | None = None,
         max_output_tokens: int | None = None,
     ) -> str:
-        # Send message and context to LLM
-        # Return generated response
+        # Backward-compatible text-only API.
         extra_kwargs: dict[str, Any] = {}
         if temperature is not None:
             extra_kwargs["temperature"] = temperature
         if max_output_tokens is not None:
             extra_kwargs["max_output_tokens"] = max_output_tokens
 
-        return self.provider.generate_response(
+        response = self.provider.generate(
             context=context,
             message=message,
             **extra_kwargs,
         )
+        return (response.text or "").strip()

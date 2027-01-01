@@ -376,6 +376,31 @@ body.ai-chat-resizing {
   flex-direction: column;
 }
 
+#aiChatPanel .ai-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+#aiChatPanel .ai-chat-action-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--ai-accent);
+  color: #fff !important;
+  text-decoration: none !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+#aiChatPanel .ai-chat-action-link:hover {
+  background: var(--ai-accent-hover);
+  color: #fff !important;
+}
+
 #aiChatPanel .ai-chat-message.ai-chat-from-user .ai-chat-bubble-wrap {
   align-items: flex-end;
 }
