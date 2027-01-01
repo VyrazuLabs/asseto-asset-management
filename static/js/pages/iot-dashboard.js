@@ -12,6 +12,7 @@
 // ─── Globals ──────────────────────────────────────────────────────────────────
 let grid;
 let selectedWidgetEl = null;   // currently selected .grid-stack-item element
+let cascadeTouched = false;    // user edited Asset/Device/Key since opening settings
 let tempWidgetCounter = 0;     // for temp IDs before save
 const chartInstances = {};     // widgetId → Chart.js instance
 
@@ -39,14 +40,16 @@ window.addEventListener('beforeunload', (e) => {
     }
 });
 
-// Widget type definitions
+// Widget type definitions — requiresKey: widgets that must be bound to a
+// sensor (enforced in applySettings and again by save_layout on the backend).
+// usesColor: widgets whose render actually consumes the chosen theme color.
 const WIDGET_DEFS = {
-    line_chart:  { label: 'Line Chart',    icon: 'bi-graph-up',        defaultW: 6, defaultH: 4 },
-    bar_chart:   { label: 'Bar Chart',     icon: 'bi-bar-chart-fill',  defaultW: 6, defaultH: 4 },
-    gauge:       { label: 'Gauge',         icon: 'bi-speedometer2',    defaultW: 4, defaultH: 4 },
-    kpi_card:    { label: 'KPI Card',      icon: 'bi-heart-pulse-fill',defaultW: 4, defaultH: 3 },
-    table:       { label: 'Sensor Table',  icon: 'bi-table',           defaultW: 6, defaultH: 5 },
-    alert_list:  { label: 'Alert List',    icon: 'bi-bell-fill',       defaultW: 4, defaultH: 4 },
+    line_chart:  { label: 'Line Chart',    icon: 'bi-graph-up',        defaultW: 6, defaultH: 4, requiresKey: true, usesColor: true },
+    bar_chart:   { label: 'Bar Chart',     icon: 'bi-bar-chart-fill',  defaultW: 6, defaultH: 4, requiresKey: true, usesColor: true },
+    gauge:       { label: 'Gauge',         icon: 'bi-speedometer2',    defaultW: 4, defaultH: 4, requiresKey: true, usesColor: true },
+    kpi_card:    { label: 'KPI Card',      icon: 'bi-heart-pulse-fill',defaultW: 4, defaultH: 3, requiresKey: true, usesColor: true },
+    table:       { label: 'Sensor Table',  icon: 'bi-table',           defaultW: 6, defaultH: 5, requiresKey: true, usesColor: false },
+    alert_list:  { label: 'Alert List',    icon: 'bi-bell-fill',       defaultW: 4, defaultH: 4, requiresKey: false, usesColor: false },
 };
 
 // ─── DOM Ready ────────────────────────────────────────────────────────────────
@@ -125,17 +128,35 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // 10. Cascade: Asset → Device
     document.getElementById('cfg-asset').addEventListener('change', function () {
+        cascadeTouched = true;
         const assetId = this.value;
         resetSelect('cfg-device', 'Select Device…');
         resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
         if (assetId) loadDevices(assetId);
     });
 
-    // 11. Cascade: Device → Telemetry Key
+    // 11b. Alert Scope checkbox (checked = show all alarms, unchecked = show cascade)
+    document.getElementById('cfg-alert-all')?.addEventListener('change', function () {
+        const dsGroup = document.getElementById('cfg-data-source-group');
+        if (dsGroup) dsGroup.style.display = this.checked ? 'none' : '';
+        if (selectedWidgetEl && selectedWidgetEl.dataset.type === 'alert_list') {
+            if (this.checked) {
+                delete selectedWidgetEl.dataset.pendingKeyRequired;
+            } else {
+                selectedWidgetEl.dataset.pendingKeyRequired = 'true';
+            }
+        }
+    });
     document.getElementById('cfg-device').addEventListener('change', function () {
+        cascadeTouched = true;
         const deviceId = this.value;
         resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
         if (deviceId) loadTelemetryKeys(deviceId);
+    });
+
+    // 11b. Telemetry key chosen directly
+    document.getElementById('cfg-telemetry-key').addEventListener('change', function () {
+        cascadeTouched = true;
     });
 
     // 12. Refresh slider display
@@ -161,15 +182,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // 14. Width size buttons
-    document.querySelectorAll('.db-size-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('.db-size-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-        });
-    });
-
-    // 15. Apply Changes button
+    // 14. Apply Changes button
     document.getElementById('apply-settings-btn').addEventListener('click', applySettings);
 
     // 16. Preview button toggle (from builder topbar)
@@ -260,9 +273,7 @@ function buildWidgetHTML(id, type, title, color) {
                 </div>
             </div>
             <div class="widget-body">
-                <div class="widget-chart-container">
-                    <canvas class="widget-canvas"></canvas>
-                </div>
+                <div class="widget-chart-container"></div>
             </div>
         </div>
     </div>`;
@@ -278,14 +289,11 @@ function selectWidget(el) {
     el.classList.add('selected');
 
     // Populate settings panel
-    const id      = el.dataset.widgetId;
     const title   = el.dataset.title   || el.querySelector('.widget-title')?.textContent || '';
     const color   = el.dataset.color   || '#6366f1';
     const refresh = el.dataset.refresh || '30';
-    const telemetryKey = el.dataset.telemetryKey || '';
 
-    document.getElementById('editing-widget-id').value = id;
-    document.getElementById('cfg-title').value         = title;
+    document.getElementById('cfg-title').value = title;
 
     updateSliderDisplay(refresh);
     document.getElementById('cfg-refresh').value = refresh;
@@ -295,36 +303,25 @@ function selectWidget(el) {
         sw.classList.toggle('active', sw.dataset.color === color);
     });
 
-    // Width size buttons — infer from current grid width
-    const node = grid.engine.nodes.find(n => n.el === el);
-    if (node) {
-        document.querySelectorAll('.db-size-btn').forEach(btn => {
-            btn.classList.toggle('active', parseInt(btn.dataset.cols) === node.w);
-        });
-    }
-
     // Widget-type-specific options: show only the groups valid for this type
-    applyTypeSpecificVisibility(el.dataset.type || '');
+    const widgetType = el.dataset.type || '';
+    applyTypeSpecificVisibility(widgetType);
     populateTypeSpecificFields(el);
 
-    // Pre-select telemetry key in dropdowns if already set
-    const cfgAsset  = document.getElementById('cfg-asset');
-    const cfgDevice = document.getElementById('cfg-device');
-    const cfgTelemetryKey = document.getElementById('cfg-telemetry-key');
-
-    // Reset cascades (they will be re-populated on open)
-    // Telemetry key may already be set on existing widgets
-    if (telemetryKey && cfgTelemetryKey.value !== telemetryKey) {
-        // Try to find telemetry key option
-        const opt = cfgTelemetryKey.querySelector(`option[value="${telemetryKey}"]`);
-        if (!opt) {
-            // We can't pre-select without knowing asset/device chain easily
-            // Just reset; user can re-select if needed
-            cfgTelemetryKey.value = '';
-        } else {
-            cfgTelemetryKey.value = telemetryKey;
-        }
+    const dsGroup = document.getElementById('cfg-data-source-group');
+    const allCheckbox = document.getElementById('cfg-alert-all');
+    if (widgetType === 'alert_list' && allCheckbox) {
+        const showCascade = Boolean(el.dataset.telemetryKey) || el.dataset.pendingKeyRequired === 'true';
+        allCheckbox.checked = !showCascade;
+        if (dsGroup) dsGroup.style.display = showCascade ? '' : 'none';
+    } else if (dsGroup) {
+        dsGroup.style.display = '';
     }
+
+    // Pre-populate Asset → Device → Telemetry Key from the widget's saved
+    // binding (async — new widgets have no asset/device and just reset).
+    cascadeTouched = false;
+    preselectCascade(el);
 
     openSettingsPanel();
 }
@@ -382,6 +379,19 @@ const TYPE_SPECIFIC_FIELDS = [
     { datasetKey: 'maxAlerts',  elementId: 'cfg-max-alerts', configKey: 'max_alerts' },
 ];
 
+// Which datasetKeys each widget type may persist (mirrors the data-for-types
+// groups and WIDGET_CONFIG_KEYS in iot_dashboard_views.py). Widget cards
+// render ALL data-* attrs with defaults, so without this whitelist an
+// alert_list would ship min/max/unit/time_range/row_limit to the backend.
+const TYPE_SPECIFIC_KEYS = {
+    kpi_card:    ['unit'],
+    gauge:       ['unit', 'min', 'max'],
+    line_chart:  ['unit', 'timeRange'],
+    bar_chart:   ['unit', 'timeRange'],
+    table:       ['rowLimit'],
+    alert_list:  ['severity', 'maxAlerts'],
+};
+
 // ─── Open / Close right drawer ────────────────────────────────────────────────
 function setDrawerMode(mode) {
     const panel = document.getElementById('db-right-panel');
@@ -418,30 +428,63 @@ function closeSettingsPanel() {
 function applySettings() {
     if (!selectedWidgetEl) return;
 
-    const title   = document.getElementById('cfg-title').value.trim() || 'Widget';
-    const color   = document.querySelector('.db-color-swatch.active')?.dataset.color || '#6366f1';
-    const refresh = document.getElementById('cfg-refresh').value;
+    const widgetType = selectedWidgetEl.dataset.type || '';
+    const def = WIDGET_DEFS[widgetType];
     const telemetryKeyId = document.getElementById('cfg-telemetry-key').value;
-    const colsBtn  = document.querySelector('.db-size-btn.active');
-    const cols     = colsBtn ? parseInt(colsBtn.dataset.cols) : null;
+    const isAlertAll = widgetType === 'alert_list'
+        && Boolean(document.getElementById('cfg-alert-all')?.checked);
+
+    // Local validation at apply time: sensor-bound widgets (and key-scoped
+    // alert lists) need a telemetry key.
+    const effectiveKey = cascadeTouched
+        ? telemetryKeyId
+        : (telemetryKeyId || selectedWidgetEl.dataset.telemetryKey || '');
+
+    const needsKey = (def && def.requiresKey) || (widgetType === 'alert_list' && !isAlertAll);
+    if (needsKey && !effectiveKey) {
+        showToast('Select Telemetry Key before applying changes.', '#ef4444');
+        return;
+    }
+
+    const title   = document.getElementById('cfg-title').value.trim() || 'Widget';
+    const usesColor = !!(def && def.usesColor);
+    const color   = usesColor
+        ? (document.querySelector('.db-color-swatch.active')?.dataset.color || '#6366f1')
+        : null;
+    const refresh = document.getElementById('cfg-refresh').value;
 
     // Update dataset
     selectedWidgetEl.dataset.title   = title;
-    selectedWidgetEl.dataset.color   = color;
+    if (usesColor) selectedWidgetEl.dataset.color = color;
     selectedWidgetEl.dataset.refresh = refresh;
-    if (telemetryKeyId) selectedWidgetEl.dataset.telemetryKey = telemetryKeyId;
+    if (isAlertAll) {
+        delete selectedWidgetEl.dataset.pendingKeyRequired;
+        selectedWidgetEl.dataset.assetId = '';
+        selectedWidgetEl.dataset.deviceId = '';
+        selectedWidgetEl.dataset.telemetryKey = '';
+        selectedWidgetEl.dataset.assetName = '';
+        selectedWidgetEl.dataset.deviceName = '';
+        selectedWidgetEl.dataset.sensorName = '';
+    } else {
+        delete selectedWidgetEl.dataset.pendingKeyRequired;
+        if (telemetryKeyId) selectedWidgetEl.dataset.telemetryKey = telemetryKeyId;
 
-    // Data source labels — shown as the Sensor Table columns
-    const captureLabel = (id, dsIdKey, dsNameKey) => {
-        const sel = document.getElementById(id);
-        if (sel && sel.value) {
-            selectedWidgetEl.dataset[dsIdKey]   = sel.value;
-            selectedWidgetEl.dataset[dsNameKey] = sel.selectedOptions[0]?.text || '';
-        }
-    };
-    captureLabel('cfg-asset',        'assetId',    'assetName');
-    captureLabel('cfg-device',       'deviceId',   'deviceName');
-    captureLabel('cfg-telemetry-key','telemetryKey','sensorName');
+        // Data source labels — shown as the Sensor Table columns.
+        // After a cascade edit the dropdown is authoritative: blank selects must
+        // CLEAR the dataset (otherwise stale ids/keys silently persist).
+        const captureLabel = (id, dsIdKey, dsNameKey) => {
+            if (!cascadeTouched) return;   // keep the widget's saved binding
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            selectedWidgetEl.dataset[dsIdKey]   = sel.value || '';
+            selectedWidgetEl.dataset[dsNameKey] = sel.value
+                ? (sel.selectedOptions[0]?.text || '')
+                : '';
+        };
+        captureLabel('cfg-asset',        'assetId',    'assetName');
+        captureLabel('cfg-device',       'deviceId',   'deviceName');
+        captureLabel('cfg-telemetry-key','telemetryKey','sensorName');
+    }
 
     // Widget-specific fields — only the ones visible for this widget type
     TYPE_SPECIFIC_FIELDS.forEach(({ datasetKey, elementId }) => {
@@ -455,13 +498,10 @@ function applySettings() {
     const titleEl = selectedWidgetEl.querySelector('.widget-title');
     if (titleEl) titleEl.textContent = title;
 
-    // Update border color
-    const card = selectedWidgetEl.querySelector('.widget-card');
-    if (card) card.style.borderTopColor = color;
-
-    // Resize in grid if cols changed
-    if (cols) {
-        grid.update(selectedWidgetEl, { w: cols });
+    // Update border color (only for types that theme with color)
+    if (usesColor) {
+        const card = selectedWidgetEl.querySelector('.widget-card');
+        if (card) card.style.borderTopColor = color;
     }
 
     // Re-render chart with new color
@@ -508,19 +548,40 @@ function saveLayout() {
     // Empty payload + dirty state = user deleted everything → persist the wipe
     // (save_layout drops any DB widget missing from the payload).
 
+    const invalidAlertNode = nodes.find(n => {
+        const el = n.el;
+        return el.dataset.type === 'alert_list'
+            && el.dataset.pendingKeyRequired === 'true'
+            && !el.dataset.telemetryKey;
+    });
+    if (invalidAlertNode) {
+        const wTitle = invalidAlertNode.el.dataset.title || 'Alert List';
+        showToast(`Select a Telemetry Key for "${wTitle}" or check "Show all alarms".`, '#ef4444');
+        selectWidget(invalidAlertNode.el);
+        return;
+    }
+
     // Collect all widget data
     const payload = nodes.map(n => {
         const el = n.el;
         const config = {};
+        const allowedKeys = new Set(TYPE_SPECIFIC_KEYS[el.dataset.type] || []);
         TYPE_SPECIFIC_FIELDS.forEach(({ datasetKey, configKey }) => {
-            if (el.dataset[datasetKey] !== undefined) config[configKey] = el.dataset[datasetKey];
+            if (allowedKeys.has(datasetKey) && el.dataset[datasetKey] !== undefined) {
+                config[configKey] = el.dataset[datasetKey];
+            }
         });
-        return {
+        if (el.dataset.type === 'alert_list') {
+            config.alert_scope = (el.dataset.pendingKeyRequired === 'true' || el.dataset.telemetryKey)
+                ? 'key'
+                : 'all';
+        }
+        const def = WIDGET_DEFS[el.dataset.type];
+        const item = {
             id:              el.dataset.widgetId,      // tmp_x or real UUID
             widget_type:     el.dataset.type,
             title:           el.dataset.title   || el.querySelector('.widget-title')?.textContent || 'Widget',
             telemetry_key:   el.dataset.telemetryKey || null,
-            color:           el.dataset.color   || '#6366f1',
             refresh_interval: el.dataset.refresh || '30',
             config:          config,
             x: n.x,
@@ -528,6 +589,9 @@ function saveLayout() {
             w: n.w,
             h: n.h,
         };
+        // table/alert_list don't render with a theme color — don't send it
+        if (def && def.usesColor) item.color = el.dataset.color || '#6366f1';
+        return item;
     });
 
     const btn = document.getElementById('save-layout-btn');
@@ -567,6 +631,10 @@ function saveLayout() {
             }
             showToast('Layout saved successfully!', '#10b981');
             setUnsavedChanges(false);
+            // Refresh alert_list widgets with saved DB config
+            document.querySelectorAll('.grid-stack-item[data-type="alert_list"]').forEach(el => {
+                try { renderWidgetChart(el); } catch (err) { console.error('Alert list refresh failed:', err); }
+            });
             // Reload sidebar list
             document.body.dispatchEvent(new Event('dashboardListChanged'));
         } else {
@@ -602,6 +670,9 @@ function renameDashboard() {
 }
 
 // ─── Asset / Device / Telemetry Key cascade ────────────────────────────────
+// Monotonic token so a slow response never overwrites a newer selection.
+let cascadeReq = 0;
+
 function loadAssets() {
     fetch('/iot/dashboards/ajax/assets/')
         .then(r => r.json())
@@ -612,9 +683,12 @@ function loadAssets() {
 }
 
 function loadDevices(assetId) {
-    fetch(`/iot/dashboards/ajax/devices/${assetId}/`)
+    const req = ++cascadeReq;
+    resetSelect('cfg-device', 'Select Device…');
+    return fetch(`/iot/dashboards/ajax/devices/${assetId}/`)
         .then(r => r.json())
         .then(data => {
+            if (req !== cascadeReq) return;   // stale response
             const sel = document.getElementById('cfg-device');
             data.devices.forEach(d => sel.options.add(new Option(d.name, d.id)));
             sel.disabled = false;
@@ -622,9 +696,12 @@ function loadDevices(assetId) {
 }
 
 function loadTelemetryKeys(deviceId) {
-    fetch(`/iot/dashboards/ajax/telemetry-keys/${deviceId}/`)
+    const req = ++cascadeReq;
+    resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
+    return fetch(`/iot/dashboards/ajax/telemetry-keys/${deviceId}/`)
         .then(r => r.json())
         .then(data => {
+            if (req !== cascadeReq) return;   // stale response
             const sel = document.getElementById('cfg-telemetry-key');
             data.telemetry_keys.forEach(k => {
                 sel.options.add(new Option(k.key_name, k.id));
@@ -637,6 +714,120 @@ function resetSelect(id, placeholder) {
     const sel = document.getElementById(id);
     sel.innerHTML = `<option value="">${placeholder}</option>`;
     sel.disabled = true;
+}
+
+// ─── Pre-populate the cascade for an already-saved widget ──────────────────
+// Reads data-asset-id / data-device-id / data-telemetry-key from the widget
+// card and walks Asset → Device → Telemetry Key so reopening a widget shows
+// its saved binding instead of empty selects.
+async function preselectCascade(el) {
+    const cfgAsset        = document.getElementById('cfg-asset');
+    const cfgDevice       = document.getElementById('cfg-device');
+    const cfgTelemetryKey = document.getElementById('cfg-telemetry-key');
+
+    // Always start clean — never leak the previously edited widget's values.
+    cfgAsset.value = '';
+    resetSelect('cfg-device', 'Select Device…');
+    resetSelect('cfg-telemetry-key', 'Select Telemetry Key…');
+
+    const assetId  = el.dataset.assetId  || '';
+    const deviceId = el.dataset.deviceId || '';
+    const keyId    = el.dataset.telemetryKey || '';
+    if (!assetId) return;
+
+    await loadDevices(assetId);
+    if (selectedWidgetEl !== el) return;   // user opened another widget meanwhile
+    if (cfgAsset.querySelector(`option[value="${assetId}"]`)) {
+        cfgAsset.value = assetId;
+    }
+    if (!deviceId || !cfgDevice.querySelector(`option[value="${deviceId}"]`)) return;
+
+    cfgDevice.value = deviceId;
+    await loadTelemetryKeys(deviceId);
+    if (selectedWidgetEl !== el) return;
+    if (keyId && cfgTelemetryKey.querySelector(`option[value="${keyId}"]`)) {
+        cfgTelemetryKey.value = keyId;
+    }
+}
+
+function renderAlertListWidget(el, container) {
+    const widgetId = el.dataset.widgetId || '';
+    if (!widgetId || widgetId.startsWith('tmp_')) {
+        container.innerHTML = `
+            <div style="width:100%;font-size:0.78rem;color:#94a3b8;text-align:center;padding:0.5rem">
+                <i class="bi bi-bell" style="font-size:1.5rem;display:block;margin:0 auto 0.6rem;line-height:1"></i>
+                Save layout to load alerts
+            </div>`;
+        return;
+    }
+
+    container.classList.add('align-top');
+    container.innerHTML = `
+        <div style="width:100%;font-size:0.78rem;color:#94a3b8;text-align:center;padding:0.5rem">
+            Loading alerts…
+        </div>`;
+
+    fetch(`/iot/dashboards/widget/${encodeURIComponent(widgetId)}/alerts/`)
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        })
+        .then(data => {
+            const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+            if (alerts.length === 0) {
+                container.classList.remove('align-top');
+                container.innerHTML = `
+                    <div style="width:100%;font-size:0.78rem;color:#94a3b8;text-align:center;padding:0.5rem">
+                        <i class="bi bi-bell" style="font-size:1.5rem;display:block;margin:0 auto 0.6rem;line-height:1"></i>
+                        No active alerts
+                    </div>`;
+                return;
+            }
+
+            const severityColor = {
+                critical: 'background:#ef4444;color:#fff;',
+                warning: 'background:#f59e0b;color:#111827;',
+                info: 'background:#0ea5e9;color:#fff;',
+            };
+            const rows = alerts.map((a, idx) => {
+                const badgeStyle = severityColor[a.severity] || 'background:#64748b;color:#fff;';
+                const statusStyle = a.status === 'active'
+                    ? 'color:#ef4444;font-weight:600;'
+                    : (a.status === 'acknowledged'
+                        ? 'color:#f59e0b;font-weight:600;'
+                        : 'color:#64748b;font-weight:600;');
+                return `
+                    <a href="/iot/thresholds-alarms/?tab=alarms"
+                       style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(148,163,184,0.2);text-decoration:none;color:inherit;">
+                        <div style="display:flex;align-items:flex-start;gap:6px;min-width:0;">
+                            <span style="font-size:0.7rem;color:#94a3b8;font-weight:600;min-width:1.1rem;">${idx + 1}.</span>
+                            <div style="min-width:0;">
+                                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                                    <span style="font-size:0.62rem;font-weight:700;padding:1px 5px;border-radius:4px;text-transform:uppercase;${badgeStyle}">${escHtml(a.severity)}</span>
+                                    <span style="font-size:0.76rem;font-weight:600;">${escHtml(a.alert_type)}</span>
+                                </div>
+                                <div style="font-size:0.7rem;color:#94a3b8;">
+                                    ${escHtml(a.operator_symbol)} ${escHtml(String(a.threshold_value))} &middot; Triggered: <strong>${escHtml(String(a.triggered_value))}</strong>
+                                </div>
+                                ${a.is_org_wide ? `<div style="font-size:0.7rem;font-weight:600;font-style:italic;color:#64748b;margin-top:2px;">${escHtml(a.asset_name || '—')} &middot; ${escHtml(a.device_name || '—')} &middot; ${escHtml(a.key_name || '—')}</div>` : ''}
+                            </div>
+                        </div>
+                        <div style="text-align:right;flex-shrink:0;">
+                            <div style="font-size:0.62rem;text-transform:uppercase;${statusStyle}">${escHtml(a.status)}</div>
+                            <div style="font-size:0.66rem;color:#94a3b8;">${escHtml(a.created_at)}</div>
+                        </div>
+                    </a>`;
+            }).join('');
+
+            container.innerHTML = `<div style="width:100%;max-height:100%;overflow-y:auto;">${rows}</div>`;
+        })
+        .catch(() => {
+            container.classList.remove('align-top');
+            container.innerHTML = `
+                <div style="width:100%;font-size:0.78rem;color:#ef4444;text-align:center;padding:0.5rem">
+                    Failed to load alerts
+                </div>`;
+        });
 }
 
 // ─── Render chart for a widget element ───────────────────────────────────────
@@ -694,11 +885,7 @@ function renderWidgetChart(el) {
     }
 
     if (type === 'alert_list') {
-        container.innerHTML = `
-            <div style="width:100%;font-size:0.78rem;color:#94a3b8;text-align:center;padding:0.5rem">
-                <i class="bi bi-bell" style="font-size:1.5rem;display:block;margin-bottom:0.3rem"></i>
-                No alerts
-            </div>`;
+        renderAlertListWidget(el, container);
         return;
     }
 

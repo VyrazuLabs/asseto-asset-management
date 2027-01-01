@@ -29,6 +29,7 @@ class IotWidget(TimeStampModel):
         GAUGE = "gauge", "Gauge"
         KPI_CARD = "kpi_card", "KPI Card"
         TABLE = "table", "Table"
+        ALERT_LIST = "alert_list", "Alert List"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     dashboard = models.ForeignKey(IotDashboard, on_delete=models.CASCADE, related_name="widgets")

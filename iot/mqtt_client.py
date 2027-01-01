@@ -121,7 +121,7 @@ def start_mqtt():
         return
 
     # Resolve broker host/port with safe defaults.
-    broker_host = os.getenv("MQTT_BROKER_HOST", "localhost")
+    broker_host = os.getenv("MQTT_BROKER_HOST", "192.168.0.191")
     raw_port = os.getenv("MQTT_BROKER_PORT", "1883")
     try:
         broker_port = int(raw_port)
